@@ -37,12 +37,12 @@ import type {
 } from '../types.ts'
 
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyCjNdqhVLAfhQxETBqBIYXkxPu4LLQTUvM',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'battle-of-the-books-33a7c.firebaseapp.com',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'battle-of-the-books-33a7c',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'battle-of-the-books-33a7c.firebasestorage.app',
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '661967350726',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:661967350726:web:de457745d21c9a3f3a20c7',
 }
 
 export const firebaseConfigured = Boolean(
