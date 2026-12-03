@@ -35,12 +35,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const auth = getAuth(firebaseApp)
     return onAuthStateChanged(auth, (next) => {
+      const googleUser = next && !next.isAnonymous ? next : null
       setUser(
-        next
+        googleUser
           ? {
-              uid: next.uid,
-              name: next.displayName || 'Teacher',
-              email: next.email || '',
+              uid: googleUser.uid,
+              name: googleUser.displayName || googleUser.email || 'Teacher',
+              email: googleUser.email || '',
             }
           : null,
       )

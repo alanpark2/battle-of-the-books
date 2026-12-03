@@ -70,7 +70,7 @@ export function TeacherGate({ children }: { children: ReactNode }) {
     return (
       <form onSubmit={(event) => void submit(event)} className="max-w-md space-y-4 rounded-3xl border border-ink/10 bg-white p-6">
         <h2 className="font-display text-3xl">One-time access code</h2>
-        <p className="text-sm text-ink/75">Signed in as {auth.user.name}. The code is checked on the server. After that, this Google account stays approved.</p>
+        <p className="text-sm text-ink/75">Signed in as {auth.user.email || auth.user.name}. The code is checked on the server. After that, this Google account stays approved.</p>
         <div className="space-y-2">
           <Label htmlFor="access-code">Teacher access code</Label>
           <Input id="access-code" value={code} onChange={(event) => setCode(event.target.value)} className="h-11" autoComplete="off" />
@@ -79,6 +79,9 @@ export function TeacherGate({ children }: { children: ReactNode }) {
         <Button type="submit" className="h-11" disabled={saving}>
           {saving ? 'Saving…' : 'Unlock the teacher portal'}
         </Button>
+        <button type="button" className="text-sm underline-offset-4 hover:underline" onClick={() => void auth.signOutUser()}>
+          Use a different Google account
+        </button>
       </form>
     )
   }
