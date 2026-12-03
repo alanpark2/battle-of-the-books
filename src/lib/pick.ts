@@ -1,3 +1,4 @@
+import { RAPID_ANSWER_MAX } from './constants.ts'
 import type { Difficulty, PoolQuestion, Question, RelayAssignment } from '../types.ts'
 
 export function shuffle<T>(items: T[], rand: () => number = Math.random): T[] {
@@ -67,32 +68,91 @@ export function relayAssignments(
     rand,
   )
   const assignments: Record<string, RelayAssignment> = {}
-  for (const playerId of playerIds) {
+  playerIds.forEach((playerId, index) => {
     if (playerId === lucky) {
       assignments[playerId] = { options: bookChoices(correct, titles, rand) }
-      continue
+      return
     }
-    const options = wrongPool.filter((title) => title !== correct).slice(0, 4)
-    const filler = [...options]
-    while (filler.length < 4) filler.push(`Unshelved ${filler.length + 1}`)
-    assignments[playerId] = { options: shuffle(filler, rand) }
-  }
+    const options: string[] = []
+    for (let step = 0; options.length < 4 && step < wrongPool.length; step += 1) {
+      const title = wrongPool[(index + step) % wrongPool.length]
+      if (!options.includes(title)) options.push(title)
+    }
+    while (options.length < 4) options.push(`Unshelved ${options.length + 1}`)
+    assignments[playerId] = { options: shuffle(options, rand) }
+  })
   return assignments
+}
+
+function answerKey(answer: string) {
+  return answer.trim().toLowerCase()
+}
+
+function usableAnswer(answer: string) {
+  return answer.trim().length > 0 && answer.length <= RAPID_ANSWER_MAX
+}
+
+function takeDistinct(source: Question[], count: number, rand: () => number) {
+  const pool = [...source]
+  const picked: string[] = []
+  const seen = new Set<string>()
+  while (picked.length < count && pool.length > 0) {
+    const index = Math.floor(rand() * pool.length)
+    const [question] = pool.splice(index, 1)
+    const key = answerKey(question.answer)
+    if (seen.has(key)) continue
+    seen.add(key)
+    picked.push(question.answer.trim())
+  }
+  return picked
+}
+
+export function answerChoices(
+  question: Question,
+  bank: Question[],
+  rand: () => number = Math.random,
+): string[] | null {
+  if (!usableAnswer(question.answer)) return null
+  const correct = answerKey(question.answer)
+  const others = bank.filter(
+    (item) => item.id !== question.id && usableAnswer(item.answer) && answerKey(item.answer) !== correct,
+  )
+  const bookCount = bank.filter((item) => item.bookId === question.bookId).length
+  const sameBook = others.filter((item) => item.bookId === question.bookId)
+  const sameMode = others.filter((item) => item.mode === question.mode)
+  const preferred = bookCount >= 4 ? sameBook : sameMode
+  const picked = takeDistinct(preferred, 3, rand)
+  if (picked.length < 3) {
+    const have = new Set(picked.map((answer) => answerKey(answer)))
+    const extra = takeDistinct(
+      sameMode.filter((item) => !have.has(answerKey(item.answer))),
+      3 - picked.length,
+      rand,
+    )
+    picked.push(...extra)
+  }
+  if (picked.length < 3) return null
+  return shuffle([question.answer.trim(), ...picked.slice(0, 3)], rand)
+}
+
+export function rapidQuestions(bank: Question[]) {
+  return bank.filter((question) => answerChoices(question, bank) !== null)
 }
 
 export function toPool(
   questions: Question[],
-  titles: string[],
+  bank: Question[],
   rand: () => number = Math.random,
 ): { pool: PoolQuestion[]; keys: Record<string, number> } {
   const pool: PoolQuestion[] = []
   const keys: Record<string, number> = {}
-  questions.forEach((question, index) => {
-    const key = `${question.id}:${index}`
-    const choices = bookChoices(question.bookTitle, titles, rand)
-    keys[key] = choices.indexOf(question.bookTitle)
+  for (const question of questions) {
+    const choices = answerChoices(question, bank, rand)
+    if (!choices) continue
+    const key = `${question.id}#${pool.length}`
+    keys[key] = choices.findIndex((choice) => answerKey(choice) === answerKey(question.answer))
     pool.push({ key, text: question.question, choices })
-  })
+  }
   return { pool, keys }
 }
 

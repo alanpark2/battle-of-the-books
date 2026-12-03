@@ -20,7 +20,7 @@ export function DisplayPage() {
   const previous = useRef<string | null>(null)
   const snapshot = useRef<Match[] | null>(null)
   const lastSecond = useRef<number | null>(null)
-  const remaining = useCountdown(active?.status === 'active' ? active.phaseState.timerEndsAt ?? active.phaseState.minigameEndsAt : null)
+  const remaining = useCountdown(clockOf(active))
 
   useEffect(() => {
     if (active?.status === 'active') snapshot.current = matches.data
@@ -157,18 +157,39 @@ function MatchStage({ match, teams, remaining }: { match: Match; teams: Team[]; 
           <div className="max-w-3xl text-center">
             <p className="text-sm uppercase tracking-[0.2em] text-gold">Final wager</p>
             <h2 className="mt-3 font-display text-6xl">{phase.wager.bookTitle}</h2>
-            <p className="mt-4 text-xl">{phase.wager.lockedA ? `${a} locked` : `${a} is wagering`} · {phase.wager.lockedB ? `${b} locked` : `${b} is wagering`}</p>
+            {!phase.wager.questionRevealed ? (
+              <p className="mt-4 text-xl">{phase.wager.lockedA ? `${a} locked a wager` : `${a} is wagering`} · {phase.wager.lockedB ? `${b} locked a wager` : `${b} is wagering`}</p>
+            ) : null}
+            {phase.wager.questionRevealed && !phase.wager.resolved ? (
+              <p className="mt-4 text-xl">{phase.wager.answerLockedA ? `${a} locked an answer` : `${a} is writing`} · {phase.wager.answerLockedB ? `${b} locked an answer` : `${b} is writing`}</p>
+            ) : null}
             {phase.wager.questionRevealed && phase.wager.question ? (
               <motion.p key={phase.wager.question.text} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="mt-8 font-display text-4xl">
                 {phase.wager.question.text}
               </motion.p>
             ) : null}
-            {phase.wager.resolved ? <p className="mt-6 text-2xl">{phase.answerReveal}</p> : null}
+            {phase.wager.resolved ? (
+              <div className="mt-6 space-y-2 text-2xl">
+                <p>{a}: “{(phase.wager.answerTextA ?? '').trim() || 'No answer'}” — {phase.wager.correctA ? 'correct' : 'incorrect'}</p>
+                <p>{b}: “{(phase.wager.answerTextB ?? '').trim() || 'No answer'}” — {phase.wager.correctB ? 'correct' : 'incorrect'}</p>
+                <p className="text-gold-2">{phase.answerReveal}</p>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>
     </div>
   )
+}
+
+function clockOf(match: Match | null) {
+  if (!match || match.status !== 'active') return null
+  const phase = match.phaseState
+  if (phase.wager?.questionRevealed && !phase.wager.resolved && phase.wager.answerEndsAt) return phase.wager.answerEndsAt
+  if (phase.wager) return null
+  if (phase.timerEndsAt) return phase.timerEndsAt
+  if (phase.minigameStarted) return phase.minigameEndsAt
+  return null
 }
 
 function Score({ name, score, align = 'left' }: { name: string; score: number; align?: 'left' | 'right' }) {

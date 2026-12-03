@@ -134,6 +134,15 @@ export interface PhaseState {
     correctB: boolean | null
     deltaA: number | null
     deltaB: number | null
+    answerTextA: string
+    answerTextB: string
+    answerAtA: number | null
+    answerAtB: number | null
+    answerByA: string | null
+    answerByB: string | null
+    answerLockedA: boolean
+    answerLockedB: boolean
+    answerEndsAt: number | null
   } | null
 }
 

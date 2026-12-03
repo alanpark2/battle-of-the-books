@@ -160,8 +160,8 @@ export function HomePage() {
       <section className="grid gap-4 md:grid-cols-3">
         {[
           ['Act 1', 'Buzzer brawl', 'Six to eight questions on the projector. Physical Eggspert buzzers. The host awards the point or the steal.'],
-          ['Act 2', 'Chaos round', 'A wheel picks Book Relay, Boss Rush, or Plot Twist. Chromebooks score, and team size never decides the match.'],
-          ['Act 3', 'Boss round', 'Three double-point questions, then a secret wager of up to half the score.'],
+          ['Act 2', 'Chaos round', 'A wheel picks Book Relay, Boss Rush, or Plot Twist. Chromebooks tap short choices, and team size never decides the match.'],
+          ['Act 3', 'Boss round', 'Three double-point questions, then a secret wager. The team types one answer and the host judges it.'],
         ].map(([act, title, copy]) => (
           <article key={act} className="rounded-3xl bg-paper-2 p-5">
             <p className="text-xs uppercase tracking-[0.18em] text-teal">{act}</p>

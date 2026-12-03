@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { useCountdown, useDoc } from '../lib/hooks.ts'
 import { store } from '../lib/store.ts'
 import type { AnswerDoc, Match, SabotageType } from '../types.ts'
@@ -136,7 +137,10 @@ function Live({ match, teamId, name }: { match: Match; teamId: string; name: str
       ...partial,
     }
     await store.addAnswer(match.id, answer)
-    setSent(partial.kind === 'wager' ? 'Wager locked. Eyes on the big screen.' : 'Sent. Watch the score on the big screen.')
+    if (partial.key === 'wager-text') return
+    if (partial.key === 'wager') setSent('Wager locked. The question comes next.')
+    else if (partial.key === 'wager-lock') setSent('Answer locked. The host will judge it.')
+    else setSent('Sent. Watch the score on the big screen.')
     setSentKey(partial.key)
   }
 
@@ -158,14 +162,14 @@ function Live({ match, teamId, name }: { match: Match; teamId: string; name: str
       {phase.act === 2 && !phase.minigameStarted ? (
         <Waiting title="Wheel’s spinning" copy="Watch the projector. Your buttons unlock when the minigame starts." />
       ) : null}
-      {phase.minigame === 'relay' && phase.relay ? (
+      {phase.act === 2 && phase.minigame === 'relay' && phase.relay ? (
         <div className={againstMe && activeSabotage?.type === 'scramble' ? 'scramble' : ''}>
           <p className="text-sm uppercase tracking-[0.16em] text-gold">Book Relay {remaining ? `· ${Math.ceil(remaining / 1000)}s` : ''}</p>
           <h2 className="mt-2 font-display text-3xl">Who has the book?</h2>
           {assignment ? (
             <div className="mt-4 grid gap-2">
               {assignment.options.map((option) => (
-                <Button key={option} className="h-14 bg-white text-lg text-ink" onClick={() => void send({ kind: 'relay', key: 'relay', choice: option, choiceIndex: null, wagerPercent: null })}>
+                <Button key={option} className="h-auto min-h-14 whitespace-normal bg-white py-3 text-left text-lg text-ink" onClick={() => void send({ kind: 'relay', key: 'relay', choice: option, choiceIndex: null, wagerPercent: null })}>
                   {option}
                 </Button>
               ))}
@@ -176,7 +180,7 @@ function Live({ match, teamId, name }: { match: Match; teamId: string; name: str
           {phase.relay.locked ? <p className="mt-3">Locked. Eyes up.</p> : null}
         </div>
       ) : null}
-      {question && (phase.minigame === 'boss' || phase.minigame === 'sabotage') ? (
+      {phase.act === 2 && question && (phase.minigame === 'boss' || phase.minigame === 'sabotage') ? (
         <div className={againstMe && activeSabotage?.type === 'scramble' ? 'scramble space-y-3' : 'space-y-3'}>
           <p className="text-sm uppercase tracking-[0.16em] text-gold">
             {phase.minigame === 'boss' ? 'Boss Rush' : 'Plot Twist'} {remaining ? `· ${Math.ceil(remaining / 1000)}s` : ''}
@@ -187,7 +191,7 @@ function Live({ match, teamId, name }: { match: Match; teamId: string; name: str
             {order.map((choice) => (
               <Button
                 key={`${question.key}-${choice}`}
-                className="h-14 bg-white text-ink"
+                className="h-auto min-h-14 whitespace-normal bg-white py-3 text-left text-base text-ink"
                 onClick={() => {
                   void send({
                     kind: phase.minigame === 'boss' ? 'boss' : 'sabotage',
@@ -212,29 +216,146 @@ function Live({ match, teamId, name }: { match: Match; teamId: string; name: str
           ) : null}
         </div>
       ) : null}
+      {phase.act === 2 && phase.minigameStarted && pool && !question && (phase.minigame === 'boss' || phase.minigame === 'sabotage') ? (
+        <Waiting title="Stack cleared" copy="Eyes on the big screen. Your teammates can keep tapping." />
+      ) : null}
       {phase.act === 3 && !phase.wager ? <Waiting title="Boss round" copy="Eyes on the big screen for the double-point questions." /> : null}
       {phase.wager ? (
-        <div className="space-y-3">
-          <p className="text-sm uppercase tracking-[0.16em] text-gold">Final wager</p>
-          <h2 className="font-display text-4xl">{phase.wager.bookTitle}</h2>
-          {(teamId === match.teamAId ? phase.wager.lockedA : phase.wager.lockedB) ? (
-            <p>Your team’s wager is locked. Wait for the question on the projector.</p>
-          ) : (
-            <>
-              <label className="block text-sm" htmlFor="wager">Wager {wager}% of your score</label>
-              <input id="wager" type="range" min={0} max={50} value={wager} onChange={(event) => setWager(Number(event.target.value))} className="w-full" />
-              <Button className="h-12 bg-gold text-ink" onClick={() => void send({ kind: 'wager', key: 'wager', choice: `${wager}%`, choiceIndex: null, wagerPercent: wager })}>
-                Lock wager
-              </Button>
-            </>
-          )}
-          {phase.wager.questionRevealed ? <p>The question is on the big screen. No more buttons — the host judges it.</p> : null}
-        </div>
+        <FinalWager match={match} teamId={teamId} wagerPercent={wager} onWagerPercent={setWager} onSend={send} />
       ) : null}
       {againstMe && activeSabotage?.type === 'heist' ? <p className="mt-4 text-xl text-gold">Point Heist — 15% of your score just changed hands.</p> : null}
-      {sent && (sentKey === 'relay' || sentKey === 'wager' || sentKey === question?.key || sentKey?.startsWith('blizzard') || sentKey?.startsWith('scramble') || sentKey?.startsWith('heist')) ? (
+      {sent && ((sentKey === 'wager' && !phase.wager?.questionRevealed) || sentKey === 'wager-lock' || (phase.act === 2 && (sentKey === 'relay' || sentKey === question?.key || sentKey?.startsWith('blizzard') || sentKey?.startsWith('scramble') || sentKey?.startsWith('heist')))) ? (
         <p className="mt-4 text-sm text-tide">{sent}</p>
       ) : null}
+    </div>
+  )
+}
+
+function FinalWager({
+  match,
+  teamId,
+  wagerPercent,
+  onWagerPercent,
+  onSend,
+}: {
+  match: Match
+  teamId: string
+  wagerPercent: number
+  onWagerPercent: (value: number) => void
+  onSend: (partial: Omit<AnswerDoc, 'id' | 'playerId' | 'playerName' | 'teamId' | 'at'>) => Promise<void>
+}) {
+  const wager = match.phaseState.wager
+  const mine = teamId === match.teamAId
+  const remote = (mine ? wager?.answerTextA : wager?.answerTextB) ?? ''
+  const by = mine ? wager?.answerByA : wager?.answerByB
+  const textLocked = Boolean(mine ? wager?.answerLockedA : wager?.answerLockedB)
+  const percentLocked = Boolean(mine ? wager?.lockedA : wager?.lockedB)
+  const percent = mine ? wager?.percentA : wager?.percentB
+  const [draft, setDraft] = useState(remote)
+  const [focused, setFocused] = useState(false)
+  const draftRef = useRef(draft)
+  const timer = useRef<number | null>(null)
+  const lockedSent = useRef(false)
+  const sendRef = useRef(onSend)
+  draftRef.current = draft
+  sendRef.current = onSend
+  const remaining = useCountdown(wager?.questionRevealed && !wager.resolved ? wager.answerEndsAt : null)
+  const seconds = remaining === null ? null : Math.ceil(remaining / 1000)
+
+  useEffect(() => {
+    if (textLocked || !focused) setDraft(remote)
+  }, [remote, focused, textLocked])
+
+  useEffect(() => {
+    if (!wager?.questionRevealed || textLocked || lockedSent.current) return
+    if (remaining === null || remaining > 0) return
+    lockedSent.current = true
+    if (timer.current) window.clearTimeout(timer.current)
+    void sendRef.current({ kind: 'wager', key: 'wager-lock', choice: draftRef.current, choiceIndex: null, wagerPercent: null })
+  }, [remaining, textLocked, wager?.questionRevealed])
+
+  if (!wager) return null
+
+  function publish(value: string, lock: boolean) {
+    if (timer.current) {
+      window.clearTimeout(timer.current)
+      timer.current = null
+    }
+    if (lock) lockedSent.current = true
+    void sendRef.current({
+      kind: 'wager',
+      key: lock ? 'wager-lock' : 'wager-text',
+      choice: value,
+      choiceIndex: null,
+      wagerPercent: null,
+    })
+  }
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm uppercase tracking-[0.16em] text-gold">Final wager</p>
+      <h2 className="font-display text-4xl">{wager.bookTitle}</h2>
+      {!wager.questionRevealed ? (
+        percentLocked ? (
+          <p>Your team locked {percent ?? 0}%. When the question appears, write one answer together.</p>
+        ) : (
+          <>
+            <label className="block text-sm" htmlFor="wager">Wager {wagerPercent}% of your score</label>
+            <input id="wager" type="range" min={0} max={50} value={wagerPercent} onChange={(event) => onWagerPercent(Number(event.target.value))} className="w-full" />
+            <Button className="h-12 bg-gold text-ink" onClick={() => void onSend({ kind: 'wager', key: 'wager', choice: `${wagerPercent}%`, choiceIndex: null, wagerPercent })}>
+              Lock wager
+            </Button>
+            <p className="text-sm text-paper/70">Lock the percent before the question. Then the whole team shares one typed answer.</p>
+          </>
+        )
+      ) : (
+        <>
+          <p className="font-display text-5xl">{wager.resolved ? 'Judged' : seconds}</p>
+          <p className="text-xl">{wager.question?.text}</p>
+          <label className="block text-sm" htmlFor="team-answer">One answer for the whole team</label>
+          <Textarea
+            id="team-answer"
+            value={textLocked ? remote : draft}
+            maxLength={180}
+            readOnly={textLocked || wager.resolved}
+            className="min-h-24 bg-white text-lg text-ink"
+            placeholder="Type the team's answer"
+            onFocus={() => setFocused(true)}
+            onBlur={() => {
+              setFocused(false)
+              if (!textLocked && !wager.resolved && draftRef.current !== remote) publish(draftRef.current, false)
+            }}
+            onChange={(event) => {
+              const value = event.target.value
+              setDraft(value)
+              draftRef.current = value
+              if (textLocked || wager.resolved) return
+              if (timer.current) window.clearTimeout(timer.current)
+              timer.current = window.setTimeout(() => {
+                timer.current = null
+                void sendRef.current({
+                  kind: 'wager',
+                  key: 'wager-text',
+                  choice: value,
+                  choiceIndex: null,
+                  wagerPercent: null,
+                })
+              }, 400)
+            }}
+          />
+          <p className="text-sm text-paper/70">
+            {textLocked
+              ? 'Locked. The host can accept a partial name or a typo.'
+              : by
+                ? `${by} is writing. Anyone on your team can change it until you lock.`
+                : 'Anyone on your team can type. Teammates see it as you go.'}
+          </p>
+          {textLocked || wager.resolved ? null : (
+            <Button className="h-12 bg-gold text-ink" onClick={() => publish(draftRef.current, true)}>Lock team answer</Button>
+          )}
+          {wager.resolved ? <p>Judged. Eyes on the big screen for the score.</p> : null}
+        </>
+      )}
     </div>
   )
 }

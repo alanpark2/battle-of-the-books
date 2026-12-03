@@ -35,11 +35,10 @@ The practice teacher code, when Firebase is not configured, is `BOOKS2026`. Set 
 Each match is three acts and pulls questions from more than one book. Asked questions are marked `usedInTournament` so they do not repeat later in the bracket.
 
 - **Act 1 — Buzzer brawl.** Six, seven, or eight questions on the projector. Students use physical Eggspert buzzers. The host awards Team A, Team B, or a steal.
-- **Act 2 — Chaos.** The wheel picks one Chromebook minigame.
-  - **Book Relay** (90s). One teammate actually has the right book on their buttons.
-  - **Boss Rush** (60s). Correct answers damage a shared boss. Damage is `100 / active players` on that team, so a pair and a full table can keep up with each other.
-  - **Plot Twist** (90s). The same fair scoring fills a power meter. At 100% a player can cast Blizzard, Scramble, or a Point Heist that moves 15% of the other team’s score.
-- **Act 3 — Boss round.** Three double-point difficult questions, then a secret wager of 0–50% of the current score. The projector shows the book title first. Wrong answers lose the wager.
+- **Act 2 — Chaos.** The wheel picks one Chromebook minigame. Students tap buttons. They never type during these rounds.
+  - **Book Relay** (90s). The right book title is on one teammate’s screen, with three other titles from the book list on the rest of the team.
+  - **Boss Rush** (60s) and **Plot Twist** (90s). Each question becomes four buttons: the real answer, plus three other answers from that book (or from the same mode when the book has fewer than four questions). Answers longer than 65 characters are skipped so the buttons stay readable. A tap is graded immediately. Boss damage and Plot Twist meters use `100 / active players`.
+- **Act 3 — Boss round.** Three double-point difficult questions, then a secret wager of 0–50%. The projector shows the book title first. After the question, the team has 25 seconds to type one shared answer. The host sees both texts and marks Team A and Team B correct or incorrect, so a partial name still counts. Scores on the projector change only after both teams are judged.
 
 Ending the match slides the winner along the winners bracket and drops the loser into the **Redemption Bracket**. If the redemption champion beats the undefeated team in the grand final, a bracket-reset match is created.
 

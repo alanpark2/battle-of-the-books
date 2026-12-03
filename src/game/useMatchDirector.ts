@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { applyMatchResult, standingsFromTeams } from '../lib/bracket.ts'
 import { BOOK_TITLES } from '../lib/books.ts'
-import { ACT2_MS, POINTS, SABOTAGE_MS, SHOT_CLOCK_MS } from '../lib/constants.ts'
-import { pickSpread, relayAssignments, toPool } from '../lib/pick.ts'
+import { ACT2_MS, POINTS, SABOTAGE_MS, SHOT_CLOCK_MS, WAGER_ANSWER_MS } from '../lib/constants.ts'
+import { pickSpread, rapidQuestions, relayAssignments, toPool } from '../lib/pick.ts'
 import { loadSecrets, saveSecrets, type HostSecrets } from '../lib/secrets.ts'
 import { emptyPhase } from '../lib/phase.ts'
 import { store } from '../lib/store.ts'
-import type { AnswerDoc, Match, Minigame, Question, SabotageType, Team } from '../types.ts'
+import type { AnswerDoc, Book, Match, Minigame, Question, SabotageType, Team } from '../types.ts'
 
 function playersFor(match: Match, teamId: string | null) {
   if (!teamId) return []
@@ -42,16 +42,19 @@ export function useMatchDirector(
   bank: Question[],
   teams: Team[],
   matches: Match[],
+  books: Book[],
 ) {
   const liveRef = useRef<Match | null>(match)
   const bankRef = useRef(bank)
   const teamsRef = useRef(teams)
   const matchesRef = useRef(matches)
+  const booksRef = useRef(books)
   const secretsRef = useRef<HostSecrets>({ usedIds: [], crib: '', graded: [] })
   const dirtyRef = useRef(false)
   const outstandingRef = useRef(0)
   const chainRef = useRef(Promise.resolve())
   const timerRef = useRef<number | null>(null)
+  const wagerTimerRef = useRef<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [crib, setCrib] = useState('')
   const [shotClock, setShotClock] = useState(true)
@@ -61,10 +64,15 @@ export function useMatchDirector(
   bankRef.current = bank
   teamsRef.current = teams
   matchesRef.current = matches
+  booksRef.current = books
   if (match && !dirtyRef.current) liveRef.current = match
   else if (match && liveRef.current) {
     liveRef.current = { ...liveRef.current, connectedPlayers: match.connectedPlayers }
   }
+
+  useEffect(() => () => {
+    if (wagerTimerRef.current) window.clearTimeout(wagerTimerRef.current)
+  }, [])
 
   useEffect(() => {
     if (!match) return
@@ -170,7 +178,7 @@ export function useMatchDirector(
     const phase = current.phaseState
     const pair = `${answer.playerId}:${answer.key}`
 
-    if (answer.kind === 'relay' && phase.relay && !phase.relay.locked && answer.choice === secrets.relayAnswer) {
+    if (answer.kind === 'relay' && phase.act === 2 && phase.relay && !phase.relay.locked && answer.choice === secrets.relayAnswer) {
       secrets.graded = [...secrets.graded, pair]
       remember(secrets)
       edit((next) => {
@@ -184,7 +192,7 @@ export function useMatchDirector(
       return
     }
 
-    if ((answer.kind === 'boss' || answer.kind === 'sabotage') && answer.choiceIndex !== null) {
+    if ((answer.kind === 'boss' || answer.kind === 'sabotage') && phase.act === 2 && answer.choiceIndex !== null) {
       const keys = answer.kind === 'boss' ? secrets.bossKeys : secrets.sabotageKeys
       if (!keys || keys[answer.key] !== answer.choiceIndex) return
       if (secrets.graded.includes(pair)) return
@@ -208,7 +216,7 @@ export function useMatchDirector(
       return
     }
 
-    if (answer.kind === 'power' && phase.sabotage) {
+    if (answer.kind === 'power' && phase.act === 2 && phase.sabotage) {
       const onA = answer.teamId === current.teamAId
       const meter = onA ? phase.sabotage.meterA : phase.sabotage.meterB
       if (meter < 100) return
@@ -244,6 +252,38 @@ export function useMatchDirector(
       })
     }
 
+    if (answer.kind === 'wager' && phase.wager && secrets.wager && (answer.key === 'wager-text' || answer.key === 'wager-lock')) {
+      if (!phase.wager.questionRevealed) return
+      const side = answer.teamId === current.teamAId ? 'A' : answer.teamId === current.teamBId ? 'B' : null
+      if (!side) return
+      const locked = side === 'A' ? phase.wager.answerLockedA : phase.wager.answerLockedB
+      if (locked) return
+      const expired = phase.wager.answerEndsAt !== null && answer.at > phase.wager.answerEndsAt + 750
+      edit((next) => {
+        const wager = next.phaseState.wager
+        if (!wager) return
+        const already = side === 'A' ? wager.answerLockedA : wager.answerLockedB
+        if (already) return
+        const previousAt = side === 'A' ? (wager.answerAtA ?? 0) : (wager.answerAtB ?? 0)
+        if (!expired && answer.at >= previousAt) {
+          if (side === 'A') {
+            wager.answerTextA = answer.choice
+            wager.answerByA = answer.playerName
+            wager.answerAtA = answer.at
+          } else {
+            wager.answerTextB = answer.choice
+            wager.answerByB = answer.playerName
+            wager.answerAtB = answer.at
+          }
+        }
+        if (answer.key === 'wager-lock') {
+          if (side === 'A') wager.answerLockedA = true
+          else wager.answerLockedB = true
+        }
+      })
+      return
+    }
+
     if (answer.kind === 'wager' && phase.wager && secrets.wager && answer.wagerPercent !== null) {
       const percent = Math.max(0, Math.min(50, Math.round(answer.wagerPercent)))
       if (answer.teamId === current.teamAId && secrets.wager.percentA === null) secrets.wager.percentA = percent
@@ -251,8 +291,14 @@ export function useMatchDirector(
       remember(secrets)
       edit((next) => {
         if (!next.phaseState.wager) return
-        if (answer.teamId === next.teamAId) next.phaseState.wager.lockedA = true
-        if (answer.teamId === next.teamBId) next.phaseState.wager.lockedB = true
+        if (answer.teamId === next.teamAId) {
+          next.phaseState.wager.lockedA = true
+          next.phaseState.wager.percentA = percent
+        }
+        if (answer.teamId === next.teamBId) {
+          next.phaseState.wager.lockedB = true
+          next.phaseState.wager.percentB = percent
+        }
       })
     }
   }
@@ -348,7 +394,8 @@ export function useMatchDirector(
       const current = liveRef.current
       if (!current?.phaseState.wheelResult) return
       const result = current.phaseState.wheelResult
-      const titles = [...new Set([...BOOK_TITLES, ...bankRef.current.map((question) => question.bookTitle)])]
+      const fromBooks = [...new Set(booksRef.current.map((book) => book.title.trim()).filter(Boolean))]
+      const titles = fromBooks.length >= 4 ? fromBooks : BOOK_TITLES
       if (result === 'relay') {
         const [question] = pickSpread(bankRef.current, 1, { exclude: excludeSet() })
         if (!question) {
@@ -378,18 +425,19 @@ export function useMatchDirector(
         })
         return
       }
-      const questions = pickSpread(bankRef.current, 12, { exclude: excludeSet() })
-      if (questions.length < 4) {
-        setError('The chaos round needs at least 4 unused questions.')
+      const questions = pickSpread(rapidQuestions(bankRef.current), 12, { exclude: excludeSet() })
+      const built = toPool(questions, bankRef.current)
+      if (built.pool.length < 4) {
+        setError('This round needs at least 4 unused answers of 65 characters or fewer, plus other answers to use as choices.')
         return
       }
-      const built = toPool(questions, titles)
       const secrets = secretsRef.current
       if (result === 'boss') secrets.bossKeys = built.keys
       else secrets.sabotageKeys = built.keys
-      secrets.crib = 'Chromebooks are scoring this round. The right choice is the book the question describes.'
+      secrets.crib = 'Chromebooks grade themselves. Each button is the real answer or another answer from that book.'
       remember(secrets)
-      void consume(questions)
+      const served = new Set(built.pool.map((item) => item.key.slice(0, item.key.lastIndexOf('#'))))
+      void consume(questions.filter((question) => served.has(question.id)))
       edit((next) => {
         next.phaseState.minigame = result
         next.phaseState.minigameStarted = true
@@ -406,9 +454,12 @@ export function useMatchDirector(
       edit((next) => {
         next.currentAct = 3
         next.phaseState.act = 3
+        next.phaseState.minigame = null
         next.phaseState.minigameStarted = false
+        next.phaseState.minigameEndsAt = null
         next.phaseState.question = null
         next.phaseState.answerReveal = null
+        next.phaseState.timerEndsAt = null
       })
     },
     revealAct3() {
@@ -454,6 +505,7 @@ export function useMatchDirector(
       edit((next) => {
         next.phaseState.question = null
         next.phaseState.answerReveal = null
+        next.phaseState.timerEndsAt = null
         next.phaseState.wager = {
           bookTitle: question.bookTitle,
           question: null,
@@ -467,14 +519,36 @@ export function useMatchDirector(
           correctB: null,
           deltaA: null,
           deltaB: null,
+          answerTextA: '',
+          answerTextB: '',
+          answerAtA: null,
+          answerAtB: null,
+          answerByA: null,
+          answerByB: null,
+          answerLockedA: false,
+          answerLockedB: false,
+          answerEndsAt: null,
         }
       })
     },
     revealWager() {
       const secrets = secretsRef.current
       if (!secrets.wager) return
+      const endsAt = Date.now() + WAGER_ANSWER_MS
+      if (wagerTimerRef.current) window.clearTimeout(wagerTimerRef.current)
+      wagerTimerRef.current = window.setTimeout(() => {
+        edit((next) => {
+          const wager = next.phaseState.wager
+          if (!wager || !wager.questionRevealed || wager.resolved) return
+          wager.answerLockedA = true
+          wager.answerLockedB = true
+          next.phaseState.timerEndsAt = null
+        })
+      }, WAGER_ANSWER_MS + 400)
       edit((next) => {
         if (!next.phaseState.wager) return
+        next.phaseState.timerEndsAt = endsAt
+        next.phaseState.wager.answerEndsAt = endsAt
         next.phaseState.wager.questionRevealed = true
         next.phaseState.wager.question = {
           id: 'wager',
@@ -489,28 +563,33 @@ export function useMatchDirector(
       const secrets = secretsRef.current
       if (!secrets.wager) return
       const already = liveRef.current?.phaseState.wager
-      if (side === 'A' && already?.correctA !== null && already?.correctA !== undefined) return
-      if (side === 'B' && already?.correctB !== null && already?.correctB !== undefined) return
+      if (!already?.questionRevealed) return
+      if (side === 'A' && already.correctA !== null) return
+      if (side === 'B' && already.correctB !== null) return
       edit((next) => {
         const wager = next.phaseState.wager
         if (!wager) return
-        const percent = side === 'A' ? (secrets.wager?.percentA ?? 0) : (secrets.wager?.percentB ?? 0)
-        const currentScore = side === 'A' ? next.scoreA : next.scoreB
-        const delta = Math.round((currentScore * percent) / 100)
-        const updated = correct ? currentScore + delta : Math.max(0, currentScore - delta)
         if (side === 'A') {
-          next.scoreA = updated
           wager.correctA = correct
-          wager.percentA = percent
-          wager.deltaA = correct ? delta : -delta
+          wager.percentA = secrets.wager?.percentA ?? wager.percentA ?? 0
         } else {
-          next.scoreB = updated
           wager.correctB = correct
-          wager.percentB = percent
-          wager.deltaB = correct ? delta : -delta
+          wager.percentB = secrets.wager?.percentB ?? wager.percentB ?? 0
         }
-        wager.resolved = wager.correctA !== null && wager.correctB !== null
-        if (wager.resolved) next.phaseState.answerReveal = secrets.crib
+        if (wager.correctA === null || wager.correctB === null) return
+        const baseA = next.scoreA
+        const baseB = next.scoreB
+        const deltaA = Math.round((baseA * (wager.percentA ?? 0)) / 100)
+        const deltaB = Math.round((baseB * (wager.percentB ?? 0)) / 100)
+        next.scoreA = wager.correctA ? baseA + deltaA : Math.max(0, baseA - deltaA)
+        next.scoreB = wager.correctB ? baseB + deltaB : Math.max(0, baseB - deltaB)
+        wager.deltaA = wager.correctA ? deltaA : -deltaA
+        wager.deltaB = wager.correctB ? deltaB : -deltaB
+        wager.resolved = true
+        wager.answerLockedA = true
+        wager.answerLockedB = true
+        next.phaseState.answerReveal = secrets.crib
+        next.phaseState.timerEndsAt = null
       })
     },
     async endMatch() {

@@ -43,7 +43,7 @@ function Console() {
   const [actLength, setActLength] = useState<6 | 7 | 8>(7)
   const [error, setError] = useState<string | null>(null)
   const active = matches.data.find((match) => match.id === session.data?.activeMatchId && match.status === 'active') ?? null
-  const director = useMatchDirector(active, bank, teams.data, matches.data)
+  const director = useMatchDirector(active, bank, teams.data, matches.data, books.data)
 
   useEffect(() => {
     let cancel = false
@@ -72,8 +72,8 @@ function Console() {
       if (!active) return
       const key = event.key.toLowerCase()
       if (key === 's') director.toggleSteal()
-      if (key === 'a' && active.phaseState.act !== 2) director.award('A', active.phaseState.act === 3 ? 3 : 1)
-      if (key === 'b' && active.phaseState.act !== 2) director.award('B', active.phaseState.act === 3 ? 3 : 1)
+      if (key === 'a' && active.phaseState.act !== 2 && !active.phaseState.wager) director.award('A', active.phaseState.act === 3 ? 3 : 1)
+      if (key === 'b' && active.phaseState.act !== 2 && !active.phaseState.wager) director.award('B', active.phaseState.act === 3 ? 3 : 1)
       if (key === 'n') director.skip()
       if (key === 'r' && active.phaseState.act === 1) director.revealAct1()
     }
@@ -218,14 +218,42 @@ function Console() {
                   <Button className="h-12 bg-teal text-paper hover:bg-teal/90" onClick={director.beginWager}>Final wager</Button>
                 </>
               ) : (
-                <>
+                <div className="w-full space-y-3">
                   <Button className="h-12" onClick={director.revealWager} disabled={active.phaseState.wager.questionRevealed}>Reveal the plot question</Button>
-                  <Button className="h-12" onClick={() => director.gradeWager('A', true)} disabled={active.phaseState.wager.correctA !== null}>A right</Button>
-                  <Button className="h-12" variant="outline" onClick={() => director.gradeWager('A', false)} disabled={active.phaseState.wager.correctA !== null}>A wrong</Button>
-                  <Button className="h-12" onClick={() => director.gradeWager('B', true)} disabled={active.phaseState.wager.correctB !== null}>B right</Button>
-                  <Button className="h-12" variant="outline" onClick={() => director.gradeWager('B', false)} disabled={active.phaseState.wager.correctB !== null}>B wrong</Button>
-                  <p className="w-full text-sm">Wagers locked: {active.phaseState.wager.lockedA ? 'A' : '…'} / {active.phaseState.wager.lockedB ? 'B' : '…'}. Book on screen: {active.phaseState.wager.bookTitle}.</p>
-                </>
+                  <p className="text-sm text-ink/70">
+                    {active.phaseState.wager.questionRevealed
+                      ? 'Teams have 25 seconds to type one shared answer. A partial name such as “harry p.” can still be correct. Projector scores stay put until both teams are judged.'
+                      : `Book on screen: ${active.phaseState.wager.bookTitle}. Teams lock a secret percent, then you reveal the question.`}
+                  </p>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <Judgment
+                      label="Team A"
+                      team={active.teamAName ?? 'Team A'}
+                      percent={active.phaseState.wager.percentA}
+                      percentLocked={active.phaseState.wager.lockedA}
+                      text={active.phaseState.wager.answerTextA}
+                      by={active.phaseState.wager.answerByA}
+                      locked={active.phaseState.wager.answerLockedA}
+                      judged={active.phaseState.wager.correctA}
+                      revealed={active.phaseState.wager.questionRevealed}
+                      onCorrect={() => director.gradeWager('A', true)}
+                      onIncorrect={() => director.gradeWager('A', false)}
+                    />
+                    <Judgment
+                      label="Team B"
+                      team={active.teamBName ?? 'Team B'}
+                      percent={active.phaseState.wager.percentB}
+                      percentLocked={active.phaseState.wager.lockedB}
+                      text={active.phaseState.wager.answerTextB}
+                      by={active.phaseState.wager.answerByB}
+                      locked={active.phaseState.wager.answerLockedB}
+                      judged={active.phaseState.wager.correctB}
+                      revealed={active.phaseState.wager.questionRevealed}
+                      onCorrect={() => director.gradeWager('B', true)}
+                      onIncorrect={() => director.gradeWager('B', false)}
+                    />
+                  </div>
+                </div>
               )}
             </div>
           ) : null}
@@ -302,6 +330,46 @@ function Console() {
           </TabsContent>
         </Tabs>
       )}
+    </div>
+  )
+}
+
+function Judgment({
+  label,
+  team,
+  percent,
+  percentLocked,
+  text,
+  by,
+  locked,
+  judged,
+  revealed,
+  onCorrect,
+  onIncorrect,
+}: {
+  label: string
+  team: string
+  percent: number | null
+  percentLocked: boolean
+  text: string
+  by: string | null
+  locked: boolean
+  judged: boolean | null
+  revealed: boolean
+  onCorrect: () => void
+  onIncorrect: () => void
+}) {
+  return (
+    <div className="rounded-2xl border border-ink/10 bg-paper p-3">
+      <p className="font-semibold">{label}: {team}</p>
+      <p className="text-sm text-ink/60">{percentLocked ? `${percent ?? 0}% wager locked` : 'Percent still open'}</p>
+      <p className="mt-2 min-h-12 text-lg">“{(text ?? '').trim() || 'No answer yet'}”</p>
+      <p className="text-sm text-ink/60">{locked ? 'Answer locked' : by ? `${by} is typing` : 'Waiting for an answer'}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button className="h-12" disabled={!revealed || judged !== null} onClick={onCorrect}>{label} Correct</Button>
+        <Button className="h-12" variant="outline" disabled={!revealed || judged !== null} onClick={onIncorrect}>{label} Incorrect</Button>
+      </div>
+      {judged === null ? null : <p className="mt-2 text-sm">{judged ? 'Marked correct' : 'Marked incorrect'}</p>}
     </div>
   )
 }
