@@ -105,7 +105,7 @@ export const DEMO_QUESTIONS: Question[] = [
   ),
 ]
 
-export const DEMO_TEAMS: Team[] = [
+const DEMO_ROSTER_ROWS: Array<[string, string, string[], number]> = [
   ['demo-page-turners', 'The Page Turners', ['Maya', 'Jonah', 'Priya', 'Eli'], 1],
   ['demo-plot-twisters', 'Plot Twisters', ['Sam', 'Noor', 'Chris'], 2],
   ['demo-dewey', "Dewey's Decimals", ['Ava', 'Leo', 'June', 'Omar', 'Bea'], 3],
@@ -114,16 +114,23 @@ export const DEMO_TEAMS: Team[] = [
   ['demo-spines', 'Spine Tinglers', ['Hank', 'Lila', 'Dev', 'Cora'], 6],
   ['demo-margins', 'Margin Bandits', ['Piper', 'Nico'], 7],
   ['demo-cliffs', 'The Cliffhangers', ['Jade', 'Omar', 'Sasha', 'Ben', 'Ruth'], 8],
-].map(([id, name, members, seed]) => ({
-  id: id as string,
-  name: name as string,
-  members: members as string[],
+]
+
+export const DEMO_ROSTERS: Record<string, string[]> = Object.fromEntries(
+  DEMO_ROSTER_ROWS.map(([id, , members]) => [id, members]),
+)
+
+export const DEMO_TEAMS: Team[] = DEMO_ROSTER_ROWS.map(([id, name, members, seed]) => ({
+  id,
+  name,
+  memberCount: members.length,
   mode: 'demo' as const,
   bracketStatus: 'winners' as const,
   wins: 0,
   losses: 0,
-  seed: seed as number,
+  seed,
   isChampion: false,
+  createdByUid: 'library-seed',
 }))
 
 export const SEEDED_BOOKS = BOOKS

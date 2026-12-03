@@ -4,16 +4,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useCountdown, useDoc } from '../lib/hooks.ts'
+import { useStudentSession } from '../lib/studentSession.tsx'
 import { store } from '../lib/store.ts'
 import type { AnswerDoc, Match, SabotageType } from '../types.ts'
-
-function playerId() {
-  const existing = sessionStorage.getItem('botb-player-id')
-  if (existing) return existing
-  const id = crypto.randomUUID()
-  sessionStorage.setItem('botb-player-id', id)
-  return id
-}
 
 export function PlayPage() {
   const [params] = useSearchParams()
@@ -24,6 +17,7 @@ export function PlayPage() {
   const [teamId, setTeamId] = useState<string | null>(sessionStorage.getItem('botb-player-team'))
   const [error, setError] = useState<string | null>(null)
   const [lookup, setLookup] = useState(false)
+  const student = useStudentSession()
   const match = useDoc<Match>('matches', matchId)
 
   async function findRoom() {
@@ -50,7 +44,11 @@ export function PlayPage() {
       setError('Type your name first.')
       return
     }
-    const id = playerId()
+    if (!student.uid) {
+      setError(student.error || 'This Chromebook is still connecting.')
+      return
+    }
+    const id = student.uid
     setError(null)
     await store.patch('matches', match.data.id, {
       [`connectedPlayers.${id}`]: { name: name.trim(), teamId: nextTeam, joinedAt: Date.now() },
@@ -68,6 +66,8 @@ export function PlayPage() {
         <h1 className="mt-2 font-display text-5xl">
           {joined && match.data ? (teamId === match.data.teamAId ? match.data.teamAName : match.data.teamBName) : 'Join the room'}
         </h1>
+        {student.error ? <p className="mt-4 text-sm text-coral">{student.error}</p> : null}
+        {!student.ready ? <p className="mt-4 text-sm text-paper/70">Connecting this Chromebook…</p> : null}
         {!matchId || !match.data ? (
           <div className="mt-6 space-y-3">
             <Input
@@ -92,15 +92,17 @@ export function PlayPage() {
             </div>
             {error ? <p className="text-sm text-coral">{error}</p> : null}
           </div>
+        ) : student.uid ? (
+          <Live match={match.data} teamId={teamId} name={name.trim()} playerId={student.uid} />
         ) : (
-          <Live match={match.data} teamId={teamId} name={name.trim()} />
+          <p className="mt-4">Connecting this Chromebook…</p>
         )}
       </div>
     </div>
   )
 }
 
-function Live({ match, teamId, name }: { match: Match; teamId: string; name: string }) {
+function Live({ match, teamId, name, playerId }: { match: Match; teamId: string; name: string; playerId: string }) {
   const phase = match.phaseState
   const [index, setIndex] = useState(0)
   const [sent, setSent] = useState<string | null>(null)
@@ -108,7 +110,7 @@ function Live({ match, teamId, name }: { match: Match; teamId: string; name: str
   const [wager, setWager] = useState(10)
   const [cleared, setCleared] = useState(0)
   const remaining = useCountdown(phase.minigameEndsAt)
-  const id = playerId()
+  const id = playerId
   const assignment = phase.relay?.assignments[id]
   const pool = phase.minigame === 'boss' ? phase.boss?.pool : phase.sabotage?.pool
   const question = pool?.[index]

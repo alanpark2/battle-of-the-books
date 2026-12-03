@@ -6,13 +6,14 @@ function teams(count: number): Team[] {
   return Array.from({ length: count }, (_, index) => ({
     id: `t${index + 1}`,
     name: `Team ${index + 1}`,
-    members: ['A', 'B'],
+    memberCount: 2,
     mode: 'demo' as const,
     bracketStatus: 'winners' as const,
     wins: 0,
     losses: 0,
     seed: index + 1,
     isChampion: false,
+    createdByUid: 'test',
   }))
 }
 

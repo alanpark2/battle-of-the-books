@@ -23,3 +23,8 @@ export function getDb() {
   getAdminApp()
   return admin.firestore()
 }
+
+export function getAuth() {
+  getAdminApp()
+  return admin.auth()
+}

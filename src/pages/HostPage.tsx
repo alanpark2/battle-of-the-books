@@ -42,14 +42,28 @@ function Console() {
   const [bankNote, setBankNote] = useState<string | null>(null)
   const [actLength, setActLength] = useState<6 | 7 | 8>(7)
   const [error, setError] = useState<string | null>(null)
+  const [rosters, setRosters] = useState<Record<string, string[]>>({})
   const active = matches.data.find((match) => match.id === session.data?.activeMatchId && match.status === 'active') ?? null
   const director = useMatchDirector(active, bank, teams.data, matches.data, books.data)
 
   useEffect(() => {
     let cancel = false
-    store.list<Question>('questions', [{ field: 'mode', value: mode }]).then((rows) => {
+    void store.listRosters(teams.data.map((team) => team.id)).then((rows) => {
+      if (!cancel) setRosters(rows)
+    }).catch(() => undefined)
+    return () => {
+      cancel = true
+    }
+  }, [teams.data])
+
+  useEffect(() => {
+    let cancel = false
+    const load = async () => {
+      if (firebaseConfigured) await store.seedLibrary().catch(() => undefined)
+      const rows = await store.list<Question>('questions', [{ field: 'mode', value: mode }])
       if (!cancel) setBank(rows)
-    }).catch((reason: unknown) => {
+    }
+    load().catch((reason: unknown) => {
       if (!cancel) setBankNote(reason instanceof Error ? reason.message : 'Could not load the question bank.')
     })
     return () => {
@@ -300,7 +314,7 @@ function Console() {
               <div key={team.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-ink/10 bg-white px-3 py-2">
                 <div>
                   <p className="font-semibold">{team.name}</p>
-                  <p className="text-xs text-ink/60">{team.members.join(', ')} · {team.wins}-{team.losses} · {team.bracketStatus}</p>
+                  <p className="text-xs text-ink/60">{(rosters[team.id] ?? []).join(', ') || `${team.memberCount} readers`} · {team.wins}-{team.losses} · {team.bracketStatus}</p>
                 </div>
                 <div className="flex gap-1">
                   <Button size="sm" variant="outline" onClick={() => void swapSeed(team, teams.data, -1)}>Up</Button>

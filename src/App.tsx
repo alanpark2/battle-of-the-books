@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom'
 import { Shell } from './components/Shell.tsx'
 import { useStoreReady } from './lib/hooks.ts'
+import { StudentSessionProvider } from './lib/studentSession.tsx'
 import { DisplayPage } from './pages/DisplayPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
 import { HostPage } from './pages/HostPage.tsx'
@@ -31,15 +32,15 @@ export default function App() {
   }
   return (
     <Routes>
-      <Route path="/" element={<Shell><HomePage /></Shell>} />
+      <Route path="/" element={<StudentSessionProvider><Shell><HomePage /></Shell></StudentSessionProvider>} />
       <Route path="/teachers" element={<Shell><TeachersPage /></Shell>} />
       <Route path="/teachers/book/:bookId" element={<Shell><TeacherBookPage /></Shell>} />
-      <Route path="/test-submit" element={<Shell><TestSubmitPage /></Shell>} />
+      <Route path="/test-submit" element={<StudentSessionProvider><Shell><TestSubmitPage /></Shell></StudentSessionProvider>} />
       <Route path="/opt-out" element={<Shell><OptOutPage /></Shell>} />
       <Route path="/host" element={<HostPage />} />
       <Route path="/display" element={<DisplayPage />} />
-      <Route path="/play" element={<PlayPage />} />
-      <Route path="*" element={<Shell><HomePage /></Shell>} />
+      <Route path="/play" element={<StudentSessionProvider><PlayPage /></StudentSessionProvider>} />
+      <Route path="*" element={<StudentSessionProvider><Shell><HomePage /></Shell></StudentSessionProvider>} />
     </Routes>
   )
 }

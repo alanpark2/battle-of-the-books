@@ -4,7 +4,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { BOOKS } from '../lib/books.ts'
-import { store } from '../lib/store.ts'
+import { useStudentSession } from '../lib/studentSession.tsx'
+import { firebaseConfigured, store } from '../lib/store.ts'
 import type { Difficulty, Question } from '../types.ts'
 
 export function TestSubmitPage() {
@@ -16,6 +17,7 @@ export function TestSubmitPage() {
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const student = useStudentSession()
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -41,7 +43,25 @@ export function TestSubmitPage() {
       updatedAt: Date.now(),
     }
     try {
-      await store.save('questions', question)
+      if (firebaseConfigured) {
+        const token = await student.token()
+        if (!token) throw new Error(student.error || 'This Chromebook is still connecting. Try again in a moment.')
+        const response = await fetch('/.netlify/functions/submit-demo-question', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            name: name.trim(),
+            question: prompt.trim(),
+            answer: answer.trim(),
+            difficulty,
+            bookId: book?.id ?? 'general-trivia',
+          }),
+        })
+        const body = (await response.json().catch(() => ({}))) as { error?: string }
+        if (!response.ok) throw new Error(body.error || 'That question did not save.')
+      } else {
+        await store.save('questions', question)
+      }
       setPrompt('')
       setAnswer('')
       setMessage('It’s in the demo bank. The host can draw it the next time a demo match starts.')

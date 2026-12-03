@@ -19,7 +19,7 @@ function activeCount(match: Match, teams: Team[], teamId: string | null) {
   if (!teamId) return 1
   const connected = playersFor(match, teamId).length
   if (connected > 0) return connected
-  return Math.max(1, teams.find((team) => team.id === teamId)?.members.length ?? 1)
+  return Math.max(1, teams.find((team) => team.id === teamId)?.memberCount ?? 1)
 }
 
 function cribFor(question: Pick<Question, 'bookTitle' | 'answer'>) {
@@ -79,6 +79,25 @@ export function useMatchDirector(
     const secrets = loadSecrets(match.id)
     secretsRef.current = secrets
     setCrib(secrets.crib)
+    let cancelled = false
+    void store.readMatchSecret(match.id).then((remote) => {
+      if (cancelled || !remote) return
+      const current = secretsRef.current
+      if (current.crib || current.relayAnswer || current.bossKeys || current.sabotageKeys || current.wager) return
+      const merged = {
+        ...current,
+        ...remote,
+        usedIds: current.usedIds.length ? current.usedIds : ((remote.usedIds as string[] | undefined) ?? []),
+        graded: current.graded,
+        crib: typeof remote.crib === 'string' ? remote.crib : current.crib,
+      }
+      secretsRef.current = merged
+      saveSecrets(match.id, merged)
+      setCrib(merged.crib)
+    })
+    return () => {
+      cancelled = true
+    }
   }, [match?.id])
 
   useEffect(() => {
@@ -103,9 +122,12 @@ export function useMatchDirector(
     })
   }, [match?.id, match?.status])
 
-  function remember(next: HostSecrets) {
+  function remember(next: HostSecrets, publish = false) {
     secretsRef.current = next
     if (match) saveSecrets(match.id, next)
+    if (publish && match) {
+      void store.writeMatchSecret(match.id, { ...next }).catch(() => undefined)
+    }
     setCrib(next.crib)
   }
 
@@ -330,7 +352,7 @@ export function useMatchDirector(
       const showBook = question.answer.trim().toLowerCase() !== question.bookTitle.trim().toLowerCase()
       const secrets = secretsRef.current
       secrets.crib = cribFor(question)
-      remember(secrets)
+      remember(secrets, true)
       void consume([question])
       edit((next) => {
         next.currentAct = 1
@@ -405,7 +427,7 @@ export function useMatchDirector(
         const secrets = secretsRef.current
         secrets.relayAnswer = question.bookTitle
         secrets.crib = `Relay answer: ${question.bookTitle}`
-        remember(secrets)
+        remember(secrets, true)
         void consume([question])
         const assignments = {
           ...relayAssignments(playersFor(current, current.teamAId), question.bookTitle, titles),
@@ -435,7 +457,7 @@ export function useMatchDirector(
       if (result === 'boss') secrets.bossKeys = built.keys
       else secrets.sabotageKeys = built.keys
       secrets.crib = 'Chromebooks grade themselves. Each button is the real answer or another answer from that book.'
-      remember(secrets)
+      remember(secrets, true)
       const served = new Set(built.pool.map((item) => item.key.slice(0, item.key.lastIndexOf('#'))))
       void consume(questions.filter((question) => served.has(question.id)))
       edit((next) => {
@@ -478,7 +500,7 @@ export function useMatchDirector(
       setError(null)
       const secrets = secretsRef.current
       secrets.crib = cribFor(question)
-      remember(secrets)
+      remember(secrets, true)
       void consume([question])
       edit((next) => {
         next.phaseState.question = publicQuestion(question, true)
@@ -500,7 +522,7 @@ export function useMatchDirector(
       const secrets = secretsRef.current
       secrets.wager = { prompt: question.question, answer: question.answer, percentA: null, percentB: null }
       secrets.crib = cribFor(question)
-      remember(secrets)
+      remember(secrets, true)
       void consume([question])
       edit((next) => {
         next.phaseState.question = null

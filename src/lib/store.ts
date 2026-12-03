@@ -1,8 +1,10 @@
+import { getAuth } from 'firebase/auth'
 import { initializeApp } from 'firebase/app'
 import {
   addDoc,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -16,7 +18,7 @@ import {
   writeBatch,
   type Firestore,
 } from 'firebase/firestore'
-import { DEMO_QUESTIONS, DEMO_TEAMS } from './demoData.ts'
+import { DEMO_QUESTIONS, DEMO_ROSTERS, DEMO_TEAMS } from './demoData.ts'
 import { BOOKS } from './books.ts'
 import { SEED_VERSION } from './constants.ts'
 import { defaultSession } from './phase.ts'
@@ -49,8 +51,6 @@ export const firebaseConfigured = Boolean(
 
 export const firebaseApp = firebaseConfigured ? initializeApp(firebaseConfig) : null
 
-export const teacherAccessCode = import.meta.env.VITE_TEACHER_ACCESS_CODE || 'BOOKS2026'
-
 type Table = Record<string, { id: string }>
 
 interface LocalDB {
@@ -62,6 +62,7 @@ interface LocalDB {
   approvedTeachers: Table
   session: { live: SessionDoc }
   answers: Record<string, Record<string, AnswerDoc>>
+  rosters: Record<string, { members: string[] }>
   revision: number
 }
 
@@ -77,6 +78,7 @@ function emptyDb(): LocalDB {
     approvedTeachers: {},
     session: { live: defaultSession() },
     answers: {},
+    rosters: {},
     revision: 0,
   }
 }
@@ -94,6 +96,14 @@ function seedLocal(db: LocalDB) {
       for (const team of DEMO_TEAMS) db.teams[team.id] = structuredClone(team)
     }
     db.meta.seed = { id: 'seed', seedVersion: SEED_VERSION }
+  }
+  if (!db.rosters) db.rosters = {}
+  for (const [teamId, members] of Object.entries(DEMO_ROSTERS)) {
+    if (!db.rosters[teamId]) db.rosters[teamId] = { members: [...members] }
+  }
+  for (const team of Object.values(db.teams) as Team[]) {
+    if (typeof team.memberCount !== 'number') team.memberCount = db.rosters[team.id]?.members.length ?? 0
+    if (!team.createdByUid) team.createdByUid = 'library-seed'
   }
   if (!db.session.live) db.session.live = defaultSession()
 }
@@ -124,7 +134,10 @@ function createLocalStore(): DataStore {
   let memory: LocalDB = emptyDb()
   try {
     const raw = localStorage.getItem(LOCAL_KEY)
-    if (raw) memory = { ...emptyDb(), ...JSON.parse(raw) }
+    if (raw) {
+      const parsed = JSON.parse(raw) as LocalDB
+      memory = { ...emptyDb(), ...parsed, rosters: { ...(parsed.rosters ?? {}) } }
+    }
   } catch {
     memory = emptyDb()
   }
@@ -217,8 +230,6 @@ function createLocalStore(): DataStore {
       if (book.claimedByUid && book.claimedByUid !== teacher.uid) return false
       book.claimedByUid = teacher.uid
       book.claimedByName = teacher.name
-      const record = memory.approvedTeachers[teacher.uid] as Teacher | undefined
-      if (record && !record.claimedBookIds.includes(bookId)) record.claimedBookIds = [...record.claimedBookIds, bookId]
       persist()
       return true
     },
@@ -251,6 +262,24 @@ function createLocalStore(): DataStore {
       }
       persist()
     },
+    async saveRoster(teamId, members) {
+      memory.rosters[teamId] = { members: [...members] }
+      persist()
+    },
+    async listRosters(teamIds) {
+      const result: Record<string, string[]> = {}
+      for (const teamId of teamIds) result[teamId] = memory.rosters[teamId]?.members ?? []
+      return result
+    },
+    async writeMatchSecret(matchId, secret) {
+      localStorage.setItem(`botb-secret-${matchId}`, JSON.stringify(secret))
+    },
+    async readMatchSecret(matchId) {
+      const raw = localStorage.getItem(`botb-secret-${matchId}`)
+      if (!raw) return null
+      return JSON.parse(raw) as Record<string, unknown>
+    },
+    async seedLibrary() {},
   }
 }
 
@@ -258,7 +287,53 @@ function stripUndefined<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
 
+function wholeNumber(value: unknown, max = 100) {
+  const number = typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : 0
+  return Math.min(max, Math.max(0, number))
+}
+
+async function repairLockedShapes(db: Firestore, uid: string) {
+  const teams = await getDocs(collection(db, 'teams'))
+  for (const item of teams.docs) {
+    const data = item.data()
+    const hasRosterField = Array.isArray(data.members)
+    const shaped = typeof data.memberCount === 'number' && typeof data.createdByUid === 'string' && !hasRosterField
+    if (shaped) continue
+    const members = hasRosterField
+      ? data.members.filter((name: unknown) => typeof name === 'string' && name.trim().length > 0).map((name: string) => name.trim().slice(0, 40)).slice(0, 10)
+      : []
+    if (members.length >= 2) {
+      const rosterRef = doc(db, 'teams', item.id, 'private', 'roster')
+      const roster = await getDoc(rosterRef)
+      if (!roster.exists()) await setDoc(rosterRef, { members })
+    }
+    const memberCount = members.length >= 2 ? members.length : Math.min(10, Math.max(2, Number(data.memberCount) || 2))
+    const status = data.bracketStatus === 'redemption' || data.bracketStatus === 'eliminated' ? data.bracketStatus : 'winners'
+    await setDoc(doc(db, 'teams', item.id), {
+      id: item.id,
+      name: String(data.name || 'Team').slice(0, 60),
+      mode: data.mode === 'live' ? 'live' : 'demo',
+      bracketStatus: status,
+      wins: wholeNumber(data.wins),
+      losses: wholeNumber(data.losses),
+      seed: wholeNumber(data.seed, 500),
+      isChampion: data.isChampion === true,
+      memberCount,
+      createdByUid: typeof data.createdByUid === 'string' && data.createdByUid ? data.createdByUid.slice(0, 128) : uid,
+    })
+  }
+  const matches = await getDocs(collection(db, 'matches'))
+  for (const item of matches.docs) {
+    if (Object.prototype.hasOwnProperty.call(item.data(), 'answer')) {
+      await updateDoc(item.ref, { answer: deleteField() })
+    }
+  }
+}
+
 async function ensureFirebaseSeed(db: Firestore) {
+  const uid = firebaseApp ? getAuth(firebaseApp).currentUser?.uid : null
+  if (!uid) return
+  await repairLockedShapes(db, uid)
   const metaRef = doc(db, 'meta', 'seed')
   const metaSnap = await getDoc(metaRef)
   const version = metaSnap.exists() ? Number((metaSnap.data() as MetaDoc).seedVersion || 0) : 0
@@ -275,7 +350,11 @@ async function ensureFirebaseSeed(db: Firestore) {
   }
   const teamSnap = await getDocs(query(collection(db, 'teams'), where('mode', '==', 'demo')))
   if (teamSnap.empty) {
-    for (const team of DEMO_TEAMS) await setDoc(doc(db, 'teams', team.id), team)
+    for (const team of DEMO_TEAMS) {
+      await setDoc(doc(db, 'teams', team.id), { ...team, createdByUid: uid })
+      const members = DEMO_ROSTERS[team.id] ?? []
+      if (members.length >= 2) await setDoc(doc(db, 'teams', team.id, 'private', 'roster'), { members })
+    }
   }
   const sessionRef = doc(db, 'session', 'live')
   const sessionSnap = await getDoc(sessionRef)
@@ -286,7 +365,7 @@ async function ensureFirebaseSeed(db: Firestore) {
 function createFirebaseStore(): DataStore {
   if (!firebaseApp) throw new Error('Firebase is not configured.')
   const db = getFirestore(firebaseApp)
-  const ready = ensureFirebaseSeed(db)
+  const ready = Promise.resolve()
 
   const colRef = (col: string) => {
     if (col === 'approvedTeachers') return collection(db, 'approvedTeachers')
@@ -354,23 +433,21 @@ function createFirebaseStore(): DataStore {
     },
     async claimBook(bookId, teacher) {
       const bookRef = doc(db, 'books', bookId)
-      const teacherRef = doc(db, 'approvedTeachers', teacher.uid)
       return runTransaction(db, async (tx) => {
         const bookSnap = await tx.get(bookRef)
         if (!bookSnap.exists()) return false
         const book = bookSnap.data() as Book
         if (book.claimedByUid && book.claimedByUid !== teacher.uid) return false
         tx.update(bookRef, { claimedByUid: teacher.uid, claimedByName: teacher.name })
-        const teacherSnap = await tx.get(teacherRef)
-        if (teacherSnap.exists()) {
-          const ids = new Set<string>([...((teacherSnap.data().claimedBookIds as string[]) ?? []), bookId])
-          tx.update(teacherRef, { claimedBookIds: [...ids] })
-        }
         return true
       })
     },
     async optOutByToken(token) {
-      const response = await fetch(`/.netlify/functions/sms-stop?t=${encodeURIComponent(token)}`)
+      const response = await fetch('/.netlify/functions/opt-out', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token }),
+      })
       if (response.status === 404) return 'missing'
       if (!response.ok) throw new Error('The opt-out service could not update Firestore.')
       return 'ok'
@@ -395,6 +472,29 @@ function createFirebaseStore(): DataStore {
         batch.update(item.ref, { wins: 0, losses: 0, bracketStatus: 'winners', isChampion: false })
       })
       await batch.commit()
+    },
+    async saveRoster(teamId, members) {
+      await setDoc(doc(db, 'teams', teamId, 'private', 'roster'), { members })
+    },
+    async listRosters(teamIds) {
+      const pairs = await Promise.all(
+        teamIds.map(async (teamId) => {
+          const snap = await getDoc(doc(db, 'teams', teamId, 'private', 'roster'))
+          const members = snap.exists() ? ((snap.data().members as string[]) ?? []) : []
+          return [teamId, members] as const
+        }),
+      )
+      return Object.fromEntries(pairs)
+    },
+    async writeMatchSecret(matchId, secret) {
+      await setDoc(doc(db, 'matches', matchId, 'secret', 'currentAnswer'), stripUndefined(secret))
+    },
+    async readMatchSecret(matchId) {
+      const snap = await getDoc(doc(db, 'matches', matchId, 'secret', 'currentAnswer'))
+      return snap.exists() ? (snap.data() as Record<string, unknown>) : null
+    },
+    async seedLibrary() {
+      await ensureFirebaseSeed(db)
     },
   }
 }

@@ -48,13 +48,14 @@ export interface Question {
 export interface Team {
   id: string
   name: string
-  members: string[]
+  memberCount: number
   mode: Mode
   bracketStatus: BracketStatus
   wins: number
   losses: number
   seed: number
   isChampion: boolean
+  createdByUid: string
 }
 
 export interface PlayerPresence {
@@ -230,4 +231,9 @@ export interface DataStore {
   optOutByToken(token: string): Promise<'ok' | 'missing'>
   replaceModeMatches(mode: Mode, matches: Match[]): Promise<void>
   resetTeamRecords(mode: Mode): Promise<void>
+  saveRoster(teamId: string, members: string[]): Promise<void>
+  listRosters(teamIds: string[]): Promise<Record<string, string[]>>
+  writeMatchSecret(matchId: string, secret: Record<string, unknown>): Promise<void>
+  readMatchSecret(matchId: string): Promise<Record<string, unknown> | null>
+  seedLibrary(): Promise<void>
 }

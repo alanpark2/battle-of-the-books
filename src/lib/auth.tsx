@@ -64,7 +64,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       configured: firebaseConfigured,
       async signInGoogle() {
         if (!firebaseApp) return
-        await signInWithPopup(getAuth(firebaseApp), new GoogleAuthProvider())
+        const auth = getAuth(firebaseApp)
+        if (auth.currentUser?.isAnonymous) await signOut(auth)
+        await signInWithPopup(auth, new GoogleAuthProvider())
       },
       signInDemo() {
         const demo = {
@@ -74,6 +76,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         sessionStorage.setItem('botb-demo-user', JSON.stringify(demo))
         setUser(demo)
+        void store.save('approvedTeachers', {
+          id: demo.uid,
+          name: demo.name,
+          email: demo.email,
+          phone: '',
+          reminderDay: null,
+          smsOptIn: false,
+          optOutToken: crypto.randomUUID().replace(/-/g, ''),
+          claimedBookIds: [],
+        })
       },
       async signOutUser() {
         sessionStorage.removeItem('botb-demo-user')

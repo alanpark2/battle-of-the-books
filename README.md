@@ -28,7 +28,7 @@ npm run build
 
 Every team, question, and match is tagged `demo` or `live`. The host console has a **Demo mode (testing)** / **Live tournament (22 books)** switch. Demo questions, including anything submitted at `/test-submit`, never enter the live bank.
 
-The practice teacher code, when Firebase is not configured, is `BOOKS2026`. Set `VITE_TEACHER_ACCESS_CODE` before a real deploy. That value is compiled into the frontend, so it is a shared classroom code, not a password.
+Without Firebase, the teacher portal uses a practice account that lives only in this browser. There is no access code in the app. On a real deploy, set `TEACHER_ACCESS_CODE` in Netlify. Teachers enter it once after Google sign-in, and the `verify-teacher` function checks it.
 
 ## The match
 
@@ -44,13 +44,13 @@ Ending the match slides the winner along the winners bracket and drops the loser
 
 ## Teacher portal
 
-`/teachers` uses Google sign-in when Firebase is configured. The first visit asks for the teacher access code and writes an `approvedTeachers/{uid}` document. From the board a teacher claims a book, then either opens the 20-row editor or opts into a weekly text.
+`/teachers` uses Google sign-in when Firebase is configured. The first visit asks for the teacher access code. `verify-teacher` checks that code and creates the teacher record. A teacher can later change only their cell number, reminder day, and text opt-in. From the board a teacher claims a book, then either opens the 20-row editor or opts into a weekly text.
 
-The editor saves a row on blur, or after two seconds of not typing, and only when both the question and the answer have text. `/opt-out?t=…` is the public unsubscribe link included in every reminder.
+The editor saves a row on blur, or after two seconds of not typing, and only when both the question and the answer have text. `/opt-out?t=…` posts the token to the school site and turns texts off. Student names on a roster are visible to teachers, not on the public team list. Chromebooks on `/` and `/play` sign in anonymously in the background, with no extra tap.
 
 ## Firebase (Spark) and Netlify
 
-Copy `.env.example` to `.env` for local Firebase, and set the same `VITE_*` values in the Netlify UI. Enable Google sign-in in Firebase Authentication. Deploy rules and indexes:
+Copy `.env.example` to `.env` for local Firebase, and set the same `VITE_*` values in the Netlify UI. Enable Google sign-in and Anonymous sign-in in Firebase Authentication. Deploy rules and indexes:
 
 ```bash
 firebase deploy --only firestore:rules,firestore:indexes
@@ -58,25 +58,29 @@ firebase deploy --only firestore:rules,firestore:indexes
 
 Netlify function environment:
 
-- `REMINDER_API_KEY` — long random string MacroDroid sends as `?key=`
-- `SITE_URL` — public site origin, no trailing slash
+- `TEACHER_ACCESS_CODE` — school code checked only by `verify-teacher`
+- `REMINDER_API_KEY` — long random string MacroDroid sends in the `x-api-key` header
+- `SITE_URL` — public site origin, no trailing slash. Netlify also sets `URL` for the opt-out page.
 - `FIREBASE_SERVICE_ACCOUNT` — service account JSON, or the trio `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`
 
-Reminders (Mountain Time, one text per teacher):
+Reminders (Mountain Time, one text per phone number per day):
 
 ```text
-GET /.netlify/functions/daily-reminders?key=SECRET
+GET /.netlify/functions/daily-reminders
+x-api-key: SECRET
 ```
 
-The body is `[{ "phone": "...", "message": "..." }]`. Point MacroDroid at that URL on school mornings and send one SMS per item.
+The body is `[{ "phone": "...", "message": "..." }]`. Point MacroDroid at that URL on school mornings, send the key as a header, and send one SMS per item.
 
-Stop texts for a phone number (the same secret):
+Stop texts for a phone number (the same header):
 
 ```text
-GET /.netlify/functions/sms-stop?key=SECRET&phone=3035550199
+POST /.netlify/functions/sms-stop
+x-api-key: SECRET
+{"phone":"3035550199"}
 ```
 
-The public opt-out page calls `sms-stop?t=TOKEN` with no API key. The token in the link is the credential.
+The public opt-out page posts `{ "token" }` to `/.netlify/functions/opt-out`. That function answers only the school site.
 
 Spark-plan habits baked into the client:
 

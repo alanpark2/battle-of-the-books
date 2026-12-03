@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -38,6 +38,11 @@ function Portal() {
   const [notice, setNotice] = useState<string | null>(null)
   const [editing, setEditing] = useState<Question | null>(null)
 
+  useEffect(() => {
+    if (!teacher) return
+    void store.seedLibrary().catch(() => undefined)
+  }, [teacher])
+
   if (!teacher || !auth.user) return null
   const ordered = books.data.slice().sort((a, b) => a.orderIndex - b.orderIndex)
 
@@ -56,13 +61,14 @@ function Portal() {
 
   async function saveSms() {
     if (!teacher) return
-    if (!last10(phone)) {
+    const digits = last10(phone)
+    if (!digits) {
       setError('Enter a 10-digit cell number.')
       return
     }
     setError(null)
     await store.patch('approvedTeachers', teacher.id, {
-      phone: phone.trim(),
+      phone: digits,
       reminderDay: day,
       smsOptIn: true,
     })

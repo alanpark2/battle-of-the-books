@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useQuery } from '../lib/hooks.ts'
+import { useStudentSession } from '../lib/studentSession.tsx'
 import { store } from '../lib/store.ts'
 import type { Mode, Team } from '../types.ts'
 
@@ -17,6 +18,7 @@ export function HomePage() {
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const teams = useQuery<Team>('teams', [{ field: 'mode', value: mode }])
+  const student = useStudentSession()
 
   function updateMember(index: number, value: string) {
     setMembers((current) => current.map((member, memberIndex) => (memberIndex === index ? value : member)))
@@ -33,6 +35,10 @@ export function HomePage() {
       setError('A team needs between 2 and 10 readers.')
       return
     }
+    if (!student.uid) {
+      setError(student.error || 'This Chromebook is still connecting. Try again in a moment.')
+      return
+    }
     setSaving(true)
     setError(null)
     try {
@@ -41,15 +47,17 @@ export function HomePage() {
       const team: Team = {
         id: crypto.randomUUID(),
         name: name.trim(),
-        members: roster,
+        memberCount: roster.length,
         mode,
         bracketStatus: 'winners',
         wins: 0,
         losses: 0,
         seed,
         isChampion: false,
+        createdByUid: student.uid,
       }
       await store.save('teams', team)
+      await store.saveRoster(team.id, roster)
       setName('')
       setMembers(['', ''])
       setMessage(`${team.name} is registered for the ${mode} bracket.`)
@@ -148,9 +156,8 @@ export function HomePage() {
                 <li key={team.id} className="rounded-2xl border border-ink/10 bg-white px-4 py-3">
                   <div className="flex items-center justify-between gap-3">
                     <p className="font-semibold">{team.name}</p>
-                    <Badge variant="secondary">{team.members.length} readers</Badge>
+                    <Badge variant="secondary">{team.memberCount || 0} readers</Badge>
                   </div>
-                  <p className="mt-1 text-sm text-ink/70">{team.members.join(', ')}</p>
                 </li>
               ))}
           </ul>

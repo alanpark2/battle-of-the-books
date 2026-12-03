@@ -8,64 +8,213 @@ service cloud.firestore {
       return signedIn()
         && exists(/databases/$(database)/documents/approvedTeachers/$(request.auth.uid));
     }
-    function onlyConnectedPlayers() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['connectedPlayers']);
+    function weekday(day) {
+      return day in ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+    }
+    function phoneOk(phone) {
+      return phone is string && phone.matches('^[0-9]{10}$');
+    }
+    function nameOk(names, index) {
+      return names.size() <= index
+        || (names[index] is string && names[index].size() >= 1 && names[index].size() <= 40);
+    }
+    function rosterOk(names) {
+      return names is list
+        && names.size() >= 2
+        && names.size() <= 10
+        && nameOk(names, 0) && nameOk(names, 1) && nameOk(names, 2) && nameOk(names, 3)
+        && nameOk(names, 4) && nameOk(names, 5) && nameOk(names, 6) && nameOk(names, 7)
+        && nameOk(names, 8) && nameOk(names, 9);
+    }
+    function teamShape(data) {
+      return data.keys().hasOnly([
+          'id', 'name', 'mode', 'bracketStatus', 'wins', 'losses', 'seed', 'isChampion', 'memberCount', 'createdByUid'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.mode in ['demo', 'live']
+        && data.bracketStatus in ['winners', 'redemption', 'eliminated']
+        && data.wins is number && data.wins >= 0 && data.wins <= 100
+        && data.losses is number && data.losses >= 0 && data.losses <= 100
+        && data.seed is number && data.seed >= 0 && data.seed <= 500
+        && data.isChampion is bool
+        && data.memberCount is number && data.memberCount >= 2 && data.memberCount <= 10
+        && data.createdByUid is string && data.createdByUid.size() <= 128;
+    }
+    function bookShape(data) {
+      return data.keys().hasOnly(['id', 'title', 'author', 'orderIndex', 'claimedByUid', 'claimedByName', 'questionCount'])
+        && data.title is string && data.title.size() <= 120
+        && data.author is string && data.author.size() <= 80
+        && data.orderIndex is number
+        && data.questionCount is number && data.questionCount >= 0 && data.questionCount <= 500
+        && (data.claimedByUid == null || (data.claimedByUid is string && data.claimedByUid.size() <= 128))
+        && (data.claimedByName == null || (data.claimedByName is string && data.claimedByName.size() <= 80));
+    }
+    function questionShape(data) {
+      return data.keys().hasOnly([
+          'id', 'bookId', 'bookTitle', 'authorUid', 'authorName', 'question', 'answer', 'difficulty', 'mode', 'usedInTournament', 'createdAt', 'updatedAt'
+        ])
+        && data.bookId is string && data.bookId.size() <= 40
+        && data.bookTitle is string && data.bookTitle.size() <= 120
+        && data.authorUid is string && data.authorUid.size() <= 128
+        && data.authorName is string && data.authorName.size() <= 80
+        && data.question is string && data.question.size() >= 1 && data.question.size() <= 800
+        && data.answer is string && data.answer.size() >= 1 && data.answer.size() <= 400
+        && data.difficulty in ['easy', 'regular', 'difficult']
+        && data.mode in ['demo', 'live']
+        && data.usedInTournament is bool
+        && data.createdAt is number
+        && data.updatedAt is number;
+    }
+    function selfJoin(matchId) {
+      let playerDiff = request.resource.data.connectedPlayers.diff(resource.data.connectedPlayers);
+      let player = request.resource.data.connectedPlayers[request.auth.uid];
+      return signedIn()
+        && resource.data.status == 'active'
+        && resource.data.roomCode is string
+        && resource.data.roomCode.matches('^[A-Z]{4}$')
+        && request.resource.data.roomCode == resource.data.roomCode
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['connectedPlayers'])
+        && playerDiff.affectedKeys().hasOnly([request.auth.uid])
+        && playerDiff.removedKeys().size() == 0
+        && player.keys().hasOnly(['name', 'teamId', 'joinedAt'])
+        && player.name is string
+        && player.name.size() >= 1
+        && player.name.size() <= 40
+        && player.teamId in [resource.data.teamAId, resource.data.teamBId]
+        && player.joinedAt is number;
+    }
+    function answerShape(matchId) {
+      let data = request.resource.data;
+      let parent = get(/databases/$(database)/documents/matches/$(matchId)).data;
+      return signedIn()
+        && parent.status == 'active'
+        && parent.roomCode is string
+        && parent.roomCode.matches('^[A-Z]{4}$')
+        && data.keys().hasOnly(['playerId', 'playerName', 'teamId', 'kind', 'key', 'choice', 'choiceIndex', 'wagerPercent', 'at'])
+        && data.playerId == request.auth.uid
+        && data.playerName is string
+        && data.playerName.size() >= 1
+        && data.playerName.size() <= 40
+        && data.teamId in [parent.teamAId, parent.teamBId]
+        && data.kind in ['relay', 'boss', 'sabotage', 'power', 'wager']
+        && data.key is string
+        && data.key.size() >= 1
+        && data.key.size() <= 80
+        && data.choice is string
+        && data.choice.size() <= 200
+        && (data.choiceIndex == null || data.choiceIndex is number)
+        && (data.wagerPercent == null || (data.wagerPercent is number && data.wagerPercent >= 0 && data.wagerPercent <= 50))
+        && data.at is number;
     }
 
     match /meta/{id} {
       allow read: if true;
-      allow write: if request.resource.data.keys().hasOnly(['id', 'seedVersion']);
+      allow create, update: if isTeacher()
+        && request.resource.data.keys().hasOnly(['id', 'seedVersion'])
+        && request.resource.data.seedVersion is number
+        && request.resource.data.seedVersion >= 0
+        && request.resource.data.seedVersion <= 100;
+      allow delete: if false;
     }
 
     match /books/{id} {
       allow read: if true;
-      allow create: if request.resource.data.claimedByUid == null;
-      allow update: if isTeacher() && (
-        request.resource.data.claimedByUid == resource.data.claimedByUid
-        || (resource.data.claimedByUid == null && request.resource.data.claimedByUid == request.auth.uid)
-      );
+      allow create: if isTeacher() && bookShape(request.resource.data) && request.resource.data.claimedByUid == null;
+      allow update: if isTeacher() && bookShape(request.resource.data);
       allow delete: if isTeacher();
     }
 
     match /approvedTeachers/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
-      allow create, update: if signedIn() && request.auth.uid == uid;
-      allow delete: if false;
+      allow create, delete: if false;
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['phone', 'reminderDay', 'smsOptIn'])
+        && request.resource.data.smsOptIn is bool
+        && (request.resource.data.reminderDay == null || weekday(request.resource.data.reminderDay))
+        && (request.resource.data.phone == '' || phoneOk(request.resource.data.phone))
+        && (!('phone' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.phone == '' || phoneOk(request.resource.data.phone))
+        && (request.resource.data.smsOptIn == false || phoneOk(request.resource.data.phone));
     }
 
     match /questions/{id} {
-      allow read: if true;
-      allow create: if request.resource.data.mode == 'demo'
-        || (isTeacher() && request.resource.data.authorUid == request.auth.uid && request.resource.data.mode == 'live');
-      allow update: if isTeacher() && (
-        resource.data.authorUid == request.auth.uid
-        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedInTournament', 'updatedAt'])
+      allow read: if isTeacher();
+      allow create: if isTeacher()
+        && questionShape(request.resource.data)
+        && (
+          request.resource.data.authorUid == request.auth.uid
+          || (request.resource.data.authorUid == 'library-seed' && request.resource.data.mode == 'demo' && id.matches('^demo-'))
+        );
+      allow update: if isTeacher() && questionShape(request.resource.data) && (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedInTournament', 'updatedAt'])
+        || (
+          resource.data.authorUid == request.auth.uid
+          && request.resource.data.authorUid == resource.data.authorUid
+          && request.resource.data.mode == resource.data.mode
+        )
       );
       allow delete: if isTeacher() && resource.data.authorUid == request.auth.uid;
     }
 
-    match /teams/{id} {
+    match /teams/{teamId} {
       allow read: if true;
-      allow create: if request.resource.data.members.size() >= 2
-        && request.resource.data.members.size() <= 10;
-      allow update, delete: if isTeacher();
+      allow create: if signedIn()
+        && teamShape(request.resource.data)
+        && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.bracketStatus == 'winners'
+        && request.resource.data.wins == 0
+        && request.resource.data.losses == 0
+        && request.resource.data.isChampion == false;
+      allow update: if isTeacher() && teamShape(request.resource.data);
+      allow delete: if isTeacher();
+
+      match /private/{docId} {
+        allow read: if isTeacher();
+        allow create: if docId == 'roster'
+          && rosterOk(request.resource.data.members)
+          && request.resource.data.keys().hasOnly(['members'])
+          && signedIn()
+          && (
+            isTeacher()
+            || get(/databases/$(database)/documents/teams/$(teamId)).data.createdByUid == request.auth.uid
+          );
+        allow update: if isTeacher()
+          && docId == 'roster'
+          && request.resource.data.keys().hasOnly(['members'])
+          && rosterOk(request.resource.data.members);
+        allow delete: if isTeacher();
+      }
     }
 
-    match /matches/{id} {
+    match /matches/{matchId} {
       allow read: if true;
-      allow create, delete: if isTeacher();
-      allow update: if isTeacher() || onlyConnectedPlayers();
+      allow create: if isTeacher() && !request.resource.data.keys().hasAny(['answer']);
+      allow delete: if isTeacher();
+      allow update: if !request.resource.data.keys().hasAny(['answer'])
+        && (isTeacher() || selfJoin(matchId));
 
       match /answers/{answerId} {
         allow read: if isTeacher();
-        allow create: if true;
+        allow create: if answerShape(matchId);
         allow update, delete: if isTeacher();
+      }
+
+      match /secret/{docId} {
+        allow read, write: if isTeacher();
       }
     }
 
     match /session/{id} {
       allow read: if true;
-      allow write: if isTeacher();
+      allow create, update: if isTeacher()
+        && request.resource.data.keys().hasOnly(['id', 'mode', 'activeMatchId', 'scene', 'updatedAt'])
+        && request.resource.data.mode in ['demo', 'live']
+        && request.resource.data.scene in ['bracket', 'match', 'victory'];
+      allow delete: if false;
+    }
+
+    match /smsLog/{id} {
+      allow read, write: if false;
     }
   }
 }
