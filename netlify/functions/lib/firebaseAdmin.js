@@ -1,11 +1,11 @@
 import admin from 'firebase-admin'
+import { parseServiceAccount } from './serviceAccount.js'
 
 export function getAdminApp() {
   if (admin.apps.length) return admin.app()
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT
   if (raw) {
-    const parsed = JSON.parse(raw)
-    if (parsed.private_key) parsed.private_key = parsed.private_key.replace(/\\n/g, '\n')
+    const parsed = parseServiceAccount(raw)
     return admin.initializeApp({ credential: admin.credential.cert(parsed) })
   }
   const projectId = process.env.FIREBASE_PROJECT_ID

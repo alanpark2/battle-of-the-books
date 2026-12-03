@@ -25,9 +25,15 @@ export async function handler(event) {
       envCode: process.env.TEACHER_ACCESS_CODE,
     })
   } catch {
-    return json(500, { error: 'Teacher approval is not configured.' })
+    return json(500, {
+      error: 'Netlify could not open Firebase. FIREBASE_SERVICE_ACCOUNT must be the whole JSON file, scoped to Functions and Production. Save it, then redeploy.',
+    })
   }
-  if (!expected) return json(500, { error: 'Teacher approval is not configured.' })
+  if (!expected) {
+    return json(500, {
+      error: 'TEACHER_ACCESS_CODE is empty on Netlify. Set it for Functions and Production, then redeploy.',
+    })
+  }
 
   const header = event.headers.authorization || event.headers.Authorization || ''
   const idToken = header.startsWith('Bearer ') ? header.slice(7).trim() : ''
