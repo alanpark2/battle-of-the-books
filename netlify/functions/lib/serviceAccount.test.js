@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseServiceAccount } from './serviceAccount.js'
+import { describeFirebaseSetupFailure, parseServiceAccount } from './serviceAccount.js'
 
 const sample = {
   type: 'service_account',
@@ -18,6 +18,10 @@ describe('parseServiceAccount', () => {
   it('accepts a value wrapped in extra quotes', () => {
     const parsed = parseServiceAccount(JSON.stringify(JSON.stringify(sample)))
     expect(parsed.project_id).toBe(sample.project_id)
+  })
+
+  it('says when the function cannot see the variable', () => {
+    expect(describeFirebaseSetupFailure(new Error('missing'), undefined)).toMatch(/cannot see/)
   })
 
   it('rejects a file that is missing the private key', () => {

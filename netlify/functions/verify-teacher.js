@@ -1,4 +1,5 @@
 import { getAuth, getDb } from './lib/firebaseAdmin.js'
+import { describeFirebaseSetupFailure } from './lib/serviceAccount.js'
 import { resolveTeacherAccessCode } from './lib/accessCode.js'
 import { keysMatch } from './lib/secretKey.js'
 import { randomBytes } from 'node:crypto'
@@ -24,9 +25,9 @@ export async function handler(event) {
       storedCode: snap.exists ? snap.get('code') : undefined,
       envCode: process.env.TEACHER_ACCESS_CODE,
     })
-  } catch {
+  } catch (error) {
     return json(500, {
-      error: 'Netlify could not open Firebase. FIREBASE_SERVICE_ACCOUNT must be the whole JSON file, scoped to Functions and Production. Save it, then redeploy.',
+      error: describeFirebaseSetupFailure(error, process.env.FIREBASE_SERVICE_ACCOUNT),
     })
   }
   if (!expected) {
