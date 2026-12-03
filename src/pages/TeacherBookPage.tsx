@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
+import { BookCover } from '../components/BookCover.tsx'
 import { TeacherGate } from '../components/TeacherGate.tsx'
 import { useAuth } from '../lib/auth.tsx'
 import { QUESTION_GOAL } from '../lib/constants.ts'
@@ -48,6 +49,7 @@ function Editor() {
   const { bookId = '' } = useParams()
   const auth = useAuth()
   const book = useDoc<Book>('books', bookId)
+  const shelf = useQuery<Book>('books', [])
   const questions = useQuery<Question>('questions', [{ field: 'bookId', value: bookId }])
   const mine = useQuery<Question>('questions', auth.user ? [{ field: 'authorUid', value: auth.user.uid }] : [])
   const [rows, setRows] = useState<Row[] | null>(null)
@@ -153,7 +155,9 @@ function Editor() {
   return (
     <div className="space-y-6">
       <Link to="/teachers" className="text-sm underline-offset-4 hover:underline">All 22 books</Link>
-      <div>
+      <div className="flex items-start gap-4">
+        {book.data ? <BookCover title={book.data.title} imageUrl={book.data.imageUrl} className="mt-2 h-28 w-20" /> : null}
+        <div>
         <p className="text-sm text-ink/60">{book.data?.author}</p>
         <h1 className="font-display text-5xl">{book.data?.title ?? 'Loading book…'}</h1>
         <p className="mt-3 max-w-2xl text-lg">
@@ -162,6 +166,7 @@ function Editor() {
             : `${count}/${QUESTION_GOAL} questions saved! Come back anytime to add more.`}
         </p>
         <Progress value={Math.min(100, (count / QUESTION_GOAL) * 100)} className="mt-3 h-2 max-w-md" />
+        </div>
       </div>
       <Tabs defaultValue="entry">
         <TabsList>
@@ -231,7 +236,10 @@ function Editor() {
           {mine.data.map((question) => (
             <article key={question.id} className="rounded-2xl border border-ink/10 bg-white p-4">
               <p className="font-medium">{question.question}</p>
-              <p className="text-sm text-ink/70">{question.bookTitle} · {question.answer}</p>
+              <p className="flex items-center gap-2 text-sm text-ink/70">
+                <BookCover title={question.bookTitle} imageUrl={shelf.data.find((item) => item.id === question.bookId)?.imageUrl} className="h-8 w-6" />
+                <span>{question.bookTitle} · {question.answer}</span>
+              </p>
               <Button
                 className="mt-2"
                 variant="ghost"

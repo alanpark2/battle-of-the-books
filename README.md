@@ -28,7 +28,7 @@ npm run build
 
 Every team, question, and match is tagged `demo` or `live`. The host console has a **Demo mode (testing)** / **Live tournament (22 books)** switch. Demo questions, including anything submitted at `/test-submit`, never enter the live bank.
 
-Without Firebase, the teacher portal uses a practice account that lives only in this browser. There is no access code in the app. On a real deploy, set `TEACHER_ACCESS_CODE` in Netlify. Teachers enter it once after Google sign-in, and the `verify-teacher` function checks it.
+Without Firebase, the teacher portal uses a practice account that lives only in this browser. There is no access code in the app. On a real deploy, set `TEACHER_ACCESS_CODE` in Netlify. Teachers enter it once after Google sign-in, and the `verify-teacher` function checks it. After the program owner saves a new code, that check reads `adminConfig/access` (`code`) instead. Clients cannot read or write that document.
 
 ## The match
 
@@ -48,20 +48,23 @@ Ending the match slides the winner along the winners bracket and drops the loser
 
 The editor saves a row on blur, or after two seconds of not typing, and only when both the question and the answer have text. `/opt-out?t=…` posts the token to the school site and turns texts off. Student names on a roster are visible to teachers, not on the public team list. Chromebooks on `/` and `/play` sign in anonymously in the background, with no extra tap.
 
+Settings is on the teacher board for `alan.park@besd.net` when Firebase is connected, and for the demo teacher in the practice portal. The button is only a hint. `admin-settings` checks the Firebase ID token, requires Google sign-in, and requires that email. It is the only writer of the access code, book titles, and cover images. A title change updates the book, every question with that book id, and `bookTitle` on an active or pending match. Covers are stored in Firebase Storage at `book-covers/{bookId}/…` when `FIREBASE_STORAGE_BUCKET` is set. Storage rules allow the public to read that path and do not allow client writes. Without a bucket, a small image is saved on the book document as a data URL. In the practice portal, titles and covers stay in local storage, and the access code is not used.
+
 ## Firebase (Spark) and Netlify
 
 Copy `.env.example` to `.env` for local Firebase, and set the same `VITE_*` values in the Netlify UI. Enable Google sign-in and Anonymous sign-in in Firebase Authentication. Deploy rules and indexes:
 
 ```bash
-firebase deploy --only firestore:rules,firestore:indexes
+firebase deploy --only firestore:rules,firestore:indexes,storage
 ```
 
-Netlify function environment:
+Create the default Storage bucket before deploying storage rules. Netlify function environment:
 
-- `TEACHER_ACCESS_CODE` — school code checked only by `verify-teacher`
+- `TEACHER_ACCESS_CODE` — used by `verify-teacher` only until `adminConfig/access` exists
 - `REMINDER_API_KEY` — long random string MacroDroid sends in the `x-api-key` header
 - `SITE_URL` — public site origin, no trailing slash. Netlify also sets `URL` for the opt-out page.
 - `FIREBASE_SERVICE_ACCOUNT` — service account JSON, or the trio `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`
+- `FIREBASE_STORAGE_BUCKET` — bucket name for book covers, such as `battle-of-the-books-33a7c.firebasestorage.app`. The service account needs access to upload objects.
 
 Reminders (Mountain Time, one text per phone number per day):
 
@@ -97,6 +100,7 @@ Spark-plan habits baked into the client:
 | `/host` | Judge and bracket admin |
 | `/display` | Projector, with a mute button |
 | `/teachers` | Claim a book, reminders, your questions |
+| `/teachers/settings` | Owner: access code, titles, and covers |
 | `/teachers/book/:bookId` | 20-slot question editor |
 | `/test-submit` | Public demo questions |
 | `/opt-out?t=` | Unsubscribe from texts |

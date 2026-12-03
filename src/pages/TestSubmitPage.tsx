@@ -3,10 +3,12 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { BookCover } from '../components/BookCover.tsx'
 import { BOOKS } from '../lib/books.ts'
+import { useQuery } from '../lib/hooks.ts'
 import { useStudentSession } from '../lib/studentSession.tsx'
 import { firebaseConfigured, store } from '../lib/store.ts'
-import type { Difficulty, Question } from '../types.ts'
+import type { Book, Difficulty, Question } from '../types.ts'
 
 export function TestSubmitPage() {
   const [name, setName] = useState('')
@@ -18,6 +20,9 @@ export function TestSubmitPage() {
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const student = useStudentSession()
+  const shelf = useQuery<Book>('books', [])
+  const books = shelf.loading ? [] : shelf.data.length > 0 ? shelf.data.slice().sort((a, b) => a.orderIndex - b.orderIndex) : BOOKS
+  const selected = books.find((item) => item.id === bookId)
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -25,9 +30,13 @@ export function TestSubmitPage() {
       setError('A test question needs both a question and an answer.')
       return
     }
+    if (shelf.loading) {
+      setError('The book list is still loading.')
+      return
+    }
     setSaving(true)
     setError(null)
-    const book = BOOKS.find((item) => item.id === bookId)
+    const book = books.find((item) => item.id === bookId)
     const question: Question = {
       id: crypto.randomUUID(),
       bookId: book?.id ?? 'general-trivia',
@@ -84,13 +93,37 @@ export function TestSubmitPage() {
         <Input id="club-name" value={name} onChange={(event) => setName(event.target.value)} className="h-11" placeholder="Optional" />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="book">Tag it to a book, or leave it as general trivia</Label>
-        <select id="book" value={bookId} onChange={(event) => setBookId(event.target.value)} className="h-11 w-full rounded-lg border border-input bg-transparent px-3">
-          <option value="general-trivia">General trivia</option>
-          {BOOKS.map((book) => (
-            <option key={book.id} value={book.id}>{book.title}</option>
+        <p className="text-sm font-medium" id="book-label">Tag it to a book, or leave it as general trivia</p>
+        {shelf.loading ? <p role="status">Loading the book list…</p> : null}
+        {!shelf.loading && books.length === 0 ? <p className="text-sm text-ink/70">The shelf is empty, so this one will stay general trivia.</p> : null}
+        <div className="grid gap-2 sm:grid-cols-2" role="group" aria-labelledby="book-label">
+          <button
+            type="button"
+            aria-pressed={bookId === 'general-trivia'}
+            className={`rounded-2xl border px-3 py-3 text-left ${bookId === 'general-trivia' ? 'border-ink bg-ink text-paper' : 'border-ink/10 bg-white'}`}
+            onClick={() => setBookId('general-trivia')}
+          >
+            General trivia
+          </button>
+          {books.map((book) => (
+            <button
+              key={book.id}
+              type="button"
+              aria-pressed={bookId === book.id}
+              className={`flex items-center gap-3 rounded-2xl border px-3 py-2 text-left ${bookId === book.id ? 'border-ink bg-white' : 'border-ink/10 bg-white'}`}
+              onClick={() => setBookId(book.id)}
+            >
+              <BookCover title={book.title} imageUrl={book.imageUrl} className="h-12 w-9" />
+              <span>{book.title}</span>
+            </button>
           ))}
-        </select>
+        </div>
+        {selected ? (
+          <p className="flex items-center gap-2 text-sm text-ink/70">
+            <BookCover title={selected.title} imageUrl={selected.imageUrl} className="h-8 w-6" />
+            <span>Filing this under {selected.title}.</span>
+          </p>
+        ) : null}
       </div>
       <div className="space-y-2">
         <Label htmlFor="prompt">Question</Label>

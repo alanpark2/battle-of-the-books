@@ -28,3 +28,10 @@ export function getAuth() {
   getAdminApp()
   return admin.auth()
 }
+
+export function getBucket() {
+  const bucketName = process.env.FIREBASE_STORAGE_BUCKET?.trim()
+  if (!bucketName) return null
+  getAdminApp()
+  return admin.storage().bucket(bucketName)
+}

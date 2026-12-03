@@ -6,12 +6,14 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
+import { BookCover } from '../components/BookCover.tsx'
 import { TeacherGate } from '../components/TeacherGate.tsx'
 import { useAuth } from '../lib/auth.tsx'
 import { QUESTION_GOAL } from '../lib/constants.ts'
 import { useQuery } from '../lib/hooks.ts'
 import { last10 } from '../lib/phone.ts'
-import { store } from '../lib/store.ts'
+import { canOpenProgramSettings } from '../lib/programSettings.ts'
+import { firebaseConfigured, store } from '../lib/store.ts'
 import type { Book, Question, Weekday } from '../types.ts'
 
 const DAYS: Weekday[] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']
@@ -108,6 +110,11 @@ function Portal() {
           <h1 className="font-display text-5xl">Which book are you reading?</h1>
         </div>
         <div className="rounded-2xl border border-ink/10 bg-white px-4 py-3 text-sm">
+          {canOpenProgramSettings(auth.user.email, firebaseConfigured) ? (
+            <Button asChild variant="outline" className="mb-3 h-10 w-full">
+              <Link to="/teachers/settings">Settings</Link>
+            </Button>
+          ) : null}
           <p className="font-semibold">Weekly SMS reminders: {teacher.smsOptIn ? 'ON' : 'OFF'}</p>
           <Button className="mt-2" variant={teacher.smsOptIn ? 'default' : 'outline'} onClick={() => void toggleSms(!teacher.smsOptIn)}>
             Turn {teacher.smsOptIn ? 'off' : 'on'}
@@ -127,8 +134,13 @@ function Portal() {
           const mineBook = book.claimedByUid === teacher.id
           return (
             <article key={book.id} className="flex h-full flex-col rounded-3xl border border-ink/10 bg-white p-4">
-              <p className="text-xs uppercase tracking-[0.16em] text-ink/50">{book.author}</p>
-              <h2 className="mt-1 font-display text-2xl leading-tight">{book.title}</h2>
+              <div className="flex items-start gap-3">
+                <BookCover title={book.title} imageUrl={book.imageUrl} className="h-20 w-14" />
+                <div className="min-w-0">
+                  <p className="text-xs uppercase tracking-[0.16em] text-ink/50">{book.author}</p>
+                  <h2 className="mt-1 font-display text-2xl leading-tight">{book.title}</h2>
+                </div>
+              </div>
               <p className="mt-2 text-sm text-ink/70">{claimed ? `Claimed by ${book.claimedByName}` : 'Unclaimed'}</p>
               <div className="mt-3">
                 <Progress value={Math.min(100, (mineCount / QUESTION_GOAL) * 100)} className="h-2" />
@@ -170,6 +182,11 @@ function Portal() {
                     <p className="text-sm text-ink/70">{question.answer}</p>
                   </div>
                   <div className="flex items-center gap-2">
+                    <BookCover
+                      title={question.bookTitle}
+                      imageUrl={books.data.find((book) => book.id === question.bookId)?.imageUrl}
+                      className="h-8 w-6"
+                    />
                     <Badge variant="secondary">{question.bookTitle}</Badge>
                     <Button variant="outline" onClick={() => setEditing(question)}>Edit</Button>
                     <Button
@@ -189,7 +206,12 @@ function Portal() {
       <Dialog open={Boolean(claiming) || step === 'sms'} onOpenChange={(open) => { if (!open) { setClaiming(null); if (!claiming) setStep('choice') } }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{step === 'sms' && !claiming ? 'Weekly text reminders' : `You claimed ${claiming?.title ?? 'a book'}`}</DialogTitle>
+            <DialogTitle>
+              <span className="flex items-center gap-3">
+                {claiming ? <BookCover title={claiming.title} imageUrl={claiming.imageUrl} className="h-12 w-9" /> : null}
+                <span>{step === 'sms' && !claiming ? 'Weekly text reminders' : `You claimed ${claiming?.title ?? 'a book'}`}</span>
+              </span>
+            </DialogTitle>
             <DialogDescription>
               {step === 'choice'
                 ? 'Write questions now, or pick a weekday and we’ll text you a nudge until the book has 20.'

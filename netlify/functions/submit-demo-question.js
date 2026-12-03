@@ -55,17 +55,24 @@ export async function handler(event) {
     return json(400, { error: 'Keep the question and answer within the length limit.' })
   }
   if (!['easy', 'regular', 'difficult'].includes(difficulty)) return json(400, { error: 'Pick a difficulty.' })
-  if (!BOOKS[bookId]) return json(400, { error: 'Pick a book from the list.' })
+  if (bookId !== 'general-trivia' && !BOOKS[bookId]) return json(400, { error: 'Pick a book from the list.' })
 
   try {
     const decoded = await getAuth().verifyIdToken(idToken)
-    const existing = await getDb().collection('questions').where('authorUid', '==', decoded.uid).limit(31).get()
+    const db = getDb()
+    let bookTitle = bookId === 'general-trivia' ? 'General Trivia' : BOOKS[bookId]
+    if (bookId !== 'general-trivia') {
+      const bookSnap = await db.collection('books').doc(bookId).get()
+      const liveTitle = bookSnap.exists ? String(bookSnap.get('title') || '').trim() : ''
+      if (liveTitle) bookTitle = liveTitle
+    }
+    const existing = await db.collection('questions').where('authorUid', '==', decoded.uid).limit(31).get()
     if (existing.size >= 30) return json(429, { error: 'This Chromebook has already added 30 demo questions.' })
     const now = Date.now()
-    const ref = getDb().collection('questions').doc()
+    const ref = db.collection('questions').doc()
     await ref.set({
       bookId,
-      bookTitle: BOOKS[bookId],
+      bookTitle,
       authorUid: decoded.uid,
       authorName: name,
       question: prompt,

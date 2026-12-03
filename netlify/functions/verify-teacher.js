@@ -1,4 +1,5 @@
 import { getAuth, getDb } from './lib/firebaseAdmin.js'
+import { resolveTeacherAccessCode } from './lib/accessCode.js'
 import { keysMatch } from './lib/secretKey.js'
 import { randomBytes } from 'node:crypto'
 
@@ -15,7 +16,17 @@ function json(statusCode, body) {
 
 export async function handler(event) {
   if (event.httpMethod !== 'POST') return json(405, { error: 'Use POST.' })
-  const expected = process.env.TEACHER_ACCESS_CODE
+  let expected = ''
+  try {
+    const snap = await getDb().collection('adminConfig').doc('access').get()
+    expected = resolveTeacherAccessCode({
+      documentExists: snap.exists,
+      storedCode: snap.exists ? snap.get('code') : undefined,
+      envCode: process.env.TEACHER_ACCESS_CODE,
+    })
+  } catch {
+    return json(500, { error: 'Teacher approval is not configured.' })
+  }
   if (!expected) return json(500, { error: 'Teacher approval is not configured.' })
 
   const header = event.headers.authorization || event.headers.Authorization || ''

@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { BookCover, coverForTitle } from '../components/BookCover.tsx'
 import { BracketBoard } from '../components/BracketBoard.tsx'
 import { TeacherGate } from '../components/TeacherGate.tsx'
 import { useMatchDirector } from '../game/useMatchDirector.ts'
@@ -56,6 +57,7 @@ function Console() {
     }
   }, [teams.data])
 
+  const shelfKey = books.data.map((book) => `${book.id}:${book.title}`).join('|')
   useEffect(() => {
     let cancel = false
     const load = async () => {
@@ -69,7 +71,7 @@ function Console() {
     return () => {
       cancel = true
     }
-  }, [mode])
+  }, [mode, shelfKey])
 
   useEffect(() => {
     if (session.data?.scene !== 'victory') return
@@ -181,7 +183,21 @@ function Console() {
           <div className="rounded-2xl bg-gold/30 p-4">
             <p className="text-xs uppercase tracking-[0.16em]">Judge’s answer — not on the projector</p>
             <p className="mt-1 text-lg">{director.crib || 'Reveal a question to see the answer.'}</p>
-            {active.phaseState.question ? <p className="mt-2 text-sm text-ink/70">{active.phaseState.question.text}</p> : null}
+            {active.phaseState.question ? (
+              <div className="mt-2 space-y-2 text-sm text-ink/70">
+                {active.phaseState.question.showBook ? (
+                  <p className="flex items-center gap-2 text-ink">
+                    <BookCover
+                      title={active.phaseState.question.bookTitle}
+                      imageUrl={coverForTitle(books.data, active.phaseState.question.bookTitle)}
+                      className="h-10 w-8"
+                    />
+                    <span>{active.phaseState.question.bookTitle}</span>
+                  </p>
+                ) : null}
+                <p>{active.phaseState.question.text}</p>
+              </div>
+            ) : null}
           </div>
           <p className="text-sm text-ink/70">
             {players.length} Chromebook{players.length === 1 ? '' : 's'} joined
@@ -234,10 +250,19 @@ function Console() {
               ) : (
                 <div className="w-full space-y-3">
                   <Button className="h-12" onClick={director.revealWager} disabled={active.phaseState.wager.questionRevealed}>Reveal the plot question</Button>
-                  <p className="text-sm text-ink/70">
-                    {active.phaseState.wager.questionRevealed
-                      ? 'Teams have 25 seconds to type one shared answer. A partial name such as “harry p.” can still be correct. Projector scores stay put until both teams are judged.'
-                      : `Book on screen: ${active.phaseState.wager.bookTitle}. Teams lock a secret percent, then you reveal the question.`}
+                  <p className="flex flex-wrap items-center gap-2 text-sm text-ink/70">
+                    {active.phaseState.wager.questionRevealed ? (
+                      'Teams have 25 seconds to type one shared answer. A partial name such as “harry p.” can still be correct. Projector scores stay put until both teams are judged.'
+                    ) : (
+                      <>
+                        <BookCover
+                          title={active.phaseState.wager.bookTitle}
+                          imageUrl={coverForTitle(books.data, active.phaseState.wager.bookTitle)}
+                          className="h-10 w-8"
+                        />
+                        <span>Book on screen: {active.phaseState.wager.bookTitle}. Teams lock a secret percent, then you reveal the question.</span>
+                      </>
+                    )}
                   </p>
                   <div className="grid gap-3 md:grid-cols-2">
                     <Judgment
@@ -338,7 +363,13 @@ function Console() {
             <ul className="grid gap-2 md:grid-cols-2">
               {books.data.slice().sort((a, b) => a.orderIndex - b.orderIndex).map((book) => {
                 const count = bank.filter((question) => question.bookId === book.id).length
-                return <li key={book.id} className="rounded-2xl bg-white px-3 py-2 text-sm">{book.title} <Badge variant="secondary">{count}</Badge></li>
+                return (
+                  <li key={book.id} className="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 text-sm">
+                    <BookCover title={book.title} imageUrl={book.imageUrl} className="h-10 w-8" />
+                    <span>{book.title}</span>
+                    <Badge variant="secondary">{count}</Badge>
+                  </li>
+                )
               })}
             </ul>
           </TabsContent>
@@ -389,15 +420,16 @@ function Judgment({
 }
 
 function BookEditor({ book }: { book: Book }) {
-  const [title, setTitle] = useState(book.title)
   const [author, setAuthor] = useState(book.author)
   useEffect(() => {
-    setTitle(book.title)
     setAuthor(book.author)
-  }, [book.title, book.author])
+  }, [book.author])
   return (
     <div className="rounded-2xl border border-ink/10 bg-white p-3">
-      <Input value={title} onChange={(event) => setTitle(event.target.value)} onBlur={() => void store.patch('books', book.id, { title })} className="h-10" aria-label={`${book.title} title`} />
+      <div className="flex items-center gap-3">
+        <BookCover title={book.title} imageUrl={book.imageUrl} className="h-14 w-10" />
+        <h3 className="font-display text-2xl leading-tight">{book.title}</h3>
+      </div>
       <Input value={author} onChange={(event) => setAuthor(event.target.value)} onBlur={() => void store.patch('books', book.id, { author })} className="mt-2 h-10" aria-label={`${book.title} author`} />
       <p className="mt-2 text-xs text-ink/60">{book.claimedByName ? `Claimed by ${book.claimedByName}` : 'Unclaimed'} · {book.questionCount}/20</p>
     </div>

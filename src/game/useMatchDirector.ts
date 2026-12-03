@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { applyMatchResult, standingsFromTeams } from '../lib/bracket.ts'
+import { adoptBookLabels } from '../lib/bookTitleSync.ts'
 import { BOOK_TITLES } from '../lib/books.ts'
 import { ACT2_MS, POINTS, SABOTAGE_MS, SHOT_CLOCK_MS, WAGER_ANSWER_MS } from '../lib/constants.ts'
 import { pickSpread, rapidQuestions, relayAssignments, toPool } from '../lib/pick.ts'
@@ -67,7 +68,12 @@ export function useMatchDirector(
   booksRef.current = books
   if (match && !dirtyRef.current) liveRef.current = match
   else if (match && liveRef.current) {
-    liveRef.current = { ...liveRef.current, connectedPlayers: match.connectedPlayers }
+    const sameMatch = liveRef.current.id === match.id
+    liveRef.current = {
+      ...liveRef.current,
+      connectedPlayers: match.connectedPlayers,
+      phaseState: sameMatch ? adoptBookLabels(liveRef.current.phaseState, match.phaseState) : liveRef.current.phaseState,
+    }
   }
 
   useEffect(() => () => {
@@ -99,6 +105,55 @@ export function useMatchDirector(
       cancelled = true
     }
   }, [match?.id])
+
+  useEffect(() => {
+    if (!match) return
+    const questionId = match.phaseState.question?.id
+    if (questionId && questionId !== 'wager') {
+      const source = bank.find((item) => item.id === questionId)
+      if (source && match.phaseState.question?.bookTitle === source.bookTitle) {
+        const nextCrib = cribFor(source)
+        if (secretsRef.current.crib !== nextCrib) {
+          secretsRef.current.crib = nextCrib
+          saveSecrets(match.id, secretsRef.current)
+          setCrib(nextCrib)
+        }
+        const live = liveRef.current
+        const reveal = live?.phaseState.answerReveal
+        if (live?.phaseState.question?.id === questionId && reveal && reveal !== nextCrib) {
+          live.phaseState = {
+            ...live.phaseState,
+            question: { ...live.phaseState.question, bookTitle: source.bookTitle },
+            answerReveal: nextCrib,
+          }
+        }
+      }
+    }
+    const wagerTitle = match.phaseState.wager?.bookTitle
+    const wagerAnswer = secretsRef.current.wager?.answer
+    if (!wagerTitle || !wagerAnswer) return
+    const nextCrib = wagerAnswer.trim().toLowerCase() === wagerTitle.trim().toLowerCase() ? wagerTitle : `${wagerTitle} — ${wagerAnswer}`
+    if (secretsRef.current.crib !== nextCrib) {
+      secretsRef.current.crib = nextCrib
+      saveSecrets(match.id, secretsRef.current)
+      setCrib(nextCrib)
+    }
+    const live = liveRef.current
+    if (!live?.phaseState.wager) return
+    const reveal = live.phaseState.answerReveal
+    if (live.phaseState.wager.bookTitle === wagerTitle && (!reveal || reveal === nextCrib)) return
+    live.phaseState = {
+      ...live.phaseState,
+      wager: {
+        ...live.phaseState.wager,
+        bookTitle: wagerTitle,
+        question: live.phaseState.wager.question
+          ? { ...live.phaseState.wager.question, bookTitle: wagerTitle }
+          : live.phaseState.wager.question,
+      },
+      answerReveal: reveal ? nextCrib : reveal,
+    }
+  }, [bank, match])
 
   useEffect(() => {
     if (!match || match.status !== 'active') return
@@ -417,7 +472,7 @@ export function useMatchDirector(
       if (!current?.phaseState.wheelResult) return
       const result = current.phaseState.wheelResult
       const fromBooks = [...new Set(booksRef.current.map((book) => book.title.trim()).filter(Boolean))]
-      const titles = fromBooks.length >= 4 ? fromBooks : BOOK_TITLES
+      const titles = fromBooks.length > 0 ? fromBooks : BOOK_TITLES
       if (result === 'relay') {
         const [question] = pickSpread(bankRef.current, 1, { exclude: excludeSet() })
         if (!question) {

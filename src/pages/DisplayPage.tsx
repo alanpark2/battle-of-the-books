@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Volume2, VolumeX } from 'lucide-react'
+import { BookCover, coverForTitle } from '../components/BookCover.tsx'
 import { BracketBoard } from '../components/BracketBoard.tsx'
 import { Confetti } from '../components/Confetti.tsx'
 import { MINIGAME_LABEL } from '../lib/constants.ts'
 import { useCountdown, useDoc, useQuery } from '../lib/hooks.ts'
 import { isMuted, playFanfare, playReveal, playTick, playWheel, resumeAudio, setMuted } from '../lib/sounds.ts'
-import type { Match, SessionDoc, Team } from '../types.ts'
+import type { Book, Match, SessionDoc, Team } from '../types.ts'
 
 export function DisplayPage() {
   const session = useDoc<SessionDoc>('session', 'live')
   const mode = session.data?.mode ?? 'demo'
   const matches = useQuery<Match>('matches', [{ field: 'mode', value: mode }])
   const teams = useQuery<Team>('teams', [{ field: 'mode', value: mode }])
+  const books = useQuery<Book>('books', [])
   const active = matches.data.find((match) => match.id === session.data?.activeMatchId) ?? null
   const [victory, setVictory] = useState(false)
   const [muted, setMutedState] = useState(isMuted())
@@ -94,7 +96,7 @@ export function DisplayPage() {
           </div>
         </div>
       ) : null}
-      {!victory && showingMatch && active ? <MatchStage match={active} teams={teams.data} remaining={remaining} /> : null}
+      {!victory && showingMatch && active ? <MatchStage match={active} teams={teams.data} books={books.data} remaining={remaining} /> : null}
       {!victory && !showingMatch ? (
         <div className="px-6 py-10">
           <p className="text-sm uppercase tracking-[0.22em] text-gold">Battle of the Books · {mode}</p>
@@ -108,7 +110,7 @@ export function DisplayPage() {
   )
 }
 
-function MatchStage({ match, teams, remaining }: { match: Match; teams: Team[]; remaining: number | null }) {
+function MatchStage({ match, teams, books, remaining }: { match: Match; teams: Team[]; books: Book[]; remaining: number | null }) {
   const phase = match.phaseState
   const seconds = remaining === null ? null : Math.ceil(remaining / 1000)
   const a = teams.find((team) => team.id === match.teamAId)?.name ?? match.teamAName ?? 'Team A'
@@ -130,6 +132,7 @@ function MatchStage({ match, teams, remaining }: { match: Match; teams: Team[]; 
             kicker={phase.act === 3 ? 'Double points' : 'Buzzer brawl'}
             text={phase.question?.text ?? 'Eyes up. The next question is coming.'}
             book={phase.question?.showBook ? phase.question.bookTitle : null}
+            imageUrl={phase.question?.showBook ? coverForTitle(books, phase.question.bookTitle) : null}
             answer={phase.answerReveal}
           />
         ) : null}
@@ -156,7 +159,10 @@ function MatchStage({ match, teams, remaining }: { match: Match; teams: Team[]; 
         {phase.wager ? (
           <div className="max-w-3xl text-center">
             <p className="text-sm uppercase tracking-[0.2em] text-gold">Final wager</p>
-            <h2 className="mt-3 font-display text-6xl">{phase.wager.bookTitle}</h2>
+            <h2 className="mt-3 flex flex-wrap items-center justify-center gap-4 font-display text-6xl">
+              <BookCover title={phase.wager.bookTitle} imageUrl={coverForTitle(books, phase.wager.bookTitle)} className="h-24 w-16" />
+              <span>{phase.wager.bookTitle}</span>
+            </h2>
             {!phase.wager.questionRevealed ? (
               <p className="mt-4 text-xl">{phase.wager.lockedA ? `${a} locked a wager` : `${a} is wagering`} · {phase.wager.lockedB ? `${b} locked a wager` : `${b} is wagering`}</p>
             ) : null}
@@ -201,11 +207,16 @@ function Score({ name, score, align = 'left' }: { name: string; score: number; a
   )
 }
 
-function QuestionReveal({ kicker, text, book, answer }: { kicker: string; text: string; book: string | null; answer: string | null }) {
+function QuestionReveal({ kicker, text, book, imageUrl, answer }: { kicker: string; text: string; book: string | null; imageUrl?: string | null; answer: string | null }) {
   return (
     <div className="max-w-4xl text-center">
       <p className="text-sm uppercase tracking-[0.22em] text-gold">{kicker}</p>
-      {book ? <p className="mt-3 text-xl text-tide">{book}</p> : null}
+      {book ? (
+        <p className="mt-3 flex items-center justify-center gap-3 text-xl text-tide">
+          <BookCover title={book} imageUrl={imageUrl} className="h-14 w-10" />
+          <span>{book}</span>
+        </p>
+      ) : null}
       <motion.h2 key={text} initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} className="mt-4 font-display text-5xl leading-tight sm:text-6xl">
         {text}
       </motion.h2>

@@ -17,6 +17,7 @@ export interface Book {
   claimedByUid: string | null
   claimedByName: string | null
   questionCount: number
+  imageUrl?: string | null
 }
 
 export interface Teacher {

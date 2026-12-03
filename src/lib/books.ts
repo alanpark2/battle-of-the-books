@@ -31,6 +31,7 @@ export const BOOKS: Book[] = [
   claimedByUid: null,
   claimedByName: null,
   questionCount: 0,
+  imageUrl: null,
 }))
 
 export const BOOK_TITLES = BOOKS.map((book) => book.title)

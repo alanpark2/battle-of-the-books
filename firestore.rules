@@ -41,13 +41,14 @@ service cloud.firestore {
         && data.createdByUid is string && data.createdByUid.size() <= 128;
     }
     function bookShape(data) {
-      return data.keys().hasOnly(['id', 'title', 'author', 'orderIndex', 'claimedByUid', 'claimedByName', 'questionCount'])
+      return data.keys().hasOnly(['id', 'title', 'author', 'orderIndex', 'claimedByUid', 'claimedByName', 'questionCount', 'imageUrl'])
         && data.title is string && data.title.size() <= 120
         && data.author is string && data.author.size() <= 80
         && data.orderIndex is number
         && data.questionCount is number && data.questionCount >= 0 && data.questionCount <= 500
         && (data.claimedByUid == null || (data.claimedByUid is string && data.claimedByUid.size() <= 128))
-        && (data.claimedByName == null || (data.claimedByName is string && data.claimedByName.size() <= 80));
+        && (data.claimedByName == null || (data.claimedByName is string && data.claimedByName.size() <= 80))
+        && (!('imageUrl' in data) || data.imageUrl == null || (data.imageUrl is string && data.imageUrl.size() > 0 && data.imageUrl.size() <= 900000));
     }
     function questionShape(data) {
       return data.keys().hasOnly([
@@ -119,9 +120,21 @@ service cloud.firestore {
 
     match /books/{id} {
       allow read: if true;
-      allow create: if isTeacher() && bookShape(request.resource.data) && request.resource.data.claimedByUid == null;
-      allow update: if isTeacher() && bookShape(request.resource.data);
+      allow create: if isTeacher()
+        && bookShape(request.resource.data)
+        && request.resource.data.claimedByUid == null
+        && request.resource.data.get('imageUrl', null) == null;
+      allow update: if isTeacher()
+        && bookShape(request.resource.data)
+        && request.resource.data.get('id', id) == resource.data.get('id', id)
+        && request.resource.data.title == resource.data.title
+        && request.resource.data.orderIndex == resource.data.orderIndex
+        && request.resource.data.get('imageUrl', null) == resource.data.get('imageUrl', null);
       allow delete: if isTeacher();
+    }
+
+    match /adminConfig/{id} {
+      allow read, write: if false;
     }
 
     match /approvedTeachers/{uid} {
