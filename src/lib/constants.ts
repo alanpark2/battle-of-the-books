@@ -1,0 +1,25 @@
+export const POINTS = {
+  act1: 100,
+  steal: 150,
+  relay: 150,
+  act3: 200,
+} as const
+
+export const ACT2_MS = {
+  relay: 90_000,
+  boss: 60_000,
+  sabotage: 90_000,
+} as const
+
+export const SHOT_CLOCK_MS = 45_000
+export const SABOTAGE_MS = 10_000
+export const WAGER_MAX = 50
+export const QUESTION_GOAL = 20
+export const SEED_VERSION = 1
+export const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
+
+export const MINIGAME_LABEL: Record<'relay' | 'boss' | 'sabotage', string> = {
+  relay: 'Book Relay',
+  boss: 'Boss Rush',
+  sabotage: 'Plot Twist',
+}

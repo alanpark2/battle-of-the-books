@@ -1,0 +1,13 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "approvedTeachers",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "smsOptIn", "order": "ASCENDING" },
+        { "fieldPath": "reminderDay", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

@@ -1,0 +1,224 @@
+export type Mode = 'demo' | 'live'
+export type Difficulty = 'easy' | 'regular' | 'difficult'
+export type BracketName = 'winners' | 'redemption' | 'finals'
+export type BracketStatus = 'winners' | 'redemption' | 'eliminated'
+export type MatchStatus = 'pending' | 'active' | 'completed'
+export type MatchKind = 'standard' | 'grand-final' | 'bracket-reset' | 'championship'
+export type Minigame = 'relay' | 'boss' | 'sabotage'
+export type SabotageType = 'blizzard' | 'scramble' | 'heist'
+export type Weekday = 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday'
+export type Slot = 'A' | 'B'
+
+export interface Book {
+  id: string
+  title: string
+  author: string
+  orderIndex: number
+  claimedByUid: string | null
+  claimedByName: string | null
+  questionCount: number
+}
+
+export interface Teacher {
+  id: string
+  name: string
+  email: string
+  phone: string
+  reminderDay: Weekday | null
+  smsOptIn: boolean
+  optOutToken: string
+  claimedBookIds: string[]
+}
+
+export interface Question {
+  id: string
+  bookId: string
+  bookTitle: string
+  authorUid: string
+  authorName: string
+  question: string
+  answer: string
+  difficulty: Difficulty
+  mode: Mode
+  usedInTournament: boolean
+  createdAt: number
+  updatedAt: number
+}
+
+export interface Team {
+  id: string
+  name: string
+  members: string[]
+  mode: Mode
+  bracketStatus: BracketStatus
+  wins: number
+  losses: number
+  seed: number
+  isChampion: boolean
+}
+
+export interface PlayerPresence {
+  name: string
+  teamId: string
+  joinedAt: number
+}
+
+export interface PublicQuestion {
+  id: string
+  text: string
+  bookTitle: string
+  difficulty: Difficulty
+  showBook: boolean
+}
+
+export interface PoolQuestion {
+  key: string
+  text: string
+  choices: string[]
+}
+
+export interface RelayAssignment {
+  options: string[]
+}
+
+export interface ActiveSabotage {
+  againstTeamId: string
+  type: SabotageType
+  endsAt: number
+  byName: string
+}
+
+export interface PhaseState {
+  act: 1 | 2 | 3
+  act1Total: number
+  act1Index: number
+  question: PublicQuestion | null
+  answerReveal: string | null
+  timerEndsAt: number | null
+  wheelSpinning: boolean
+  wheelResult: Minigame | null
+  spinStartedAt: number | null
+  minigame: Minigame | null
+  minigameEndsAt: number | null
+  minigameStarted: boolean
+  relay: {
+    prompt: string
+    assignments: Record<string, RelayAssignment>
+    winnerTeamId: string | null
+    locked: boolean
+  } | null
+  boss: {
+    pool: PoolQuestion[]
+    damageA: number
+    damageB: number
+    bossName: string
+  } | null
+  sabotage: {
+    pool: PoolQuestion[]
+    meterA: number
+    meterB: number
+    active: ActiveSabotage | null
+  } | null
+  act3Index: number
+  act3Total: number
+  wager: {
+    bookTitle: string
+    question: PublicQuestion | null
+    questionRevealed: boolean
+    lockedA: boolean
+    lockedB: boolean
+    resolved: boolean
+    percentA: number | null
+    percentB: number | null
+    correctA: boolean | null
+    correctB: boolean | null
+    deltaA: number | null
+    deltaB: number | null
+  } | null
+}
+
+export interface Match {
+  id: string
+  mode: Mode
+  bracket: BracketName
+  kind: MatchKind
+  roundNumber: number
+  matchIndex: number
+  label: string
+  nextWinMatchId: string | null
+  nextLossMatchId: string | null
+  winSlot: Slot | null
+  lossSlot: Slot | null
+  roomCode: string | null
+  teamAId: string | null
+  teamBId: string | null
+  teamAName: string | null
+  teamBName: string | null
+  scoreA: number
+  scoreB: number
+  status: MatchStatus
+  currentAct: 1 | 2 | 3
+  phaseState: PhaseState
+  connectedPlayers: Record<string, PlayerPresence>
+  winnerId: string | null
+  loserId: string | null
+  isBye: boolean
+}
+
+export interface AnswerDoc {
+  id: string
+  playerId: string
+  playerName: string
+  teamId: string
+  kind: 'relay' | 'boss' | 'sabotage' | 'power' | 'wager'
+  key: string
+  choice: string
+  choiceIndex: number | null
+  wagerPercent: number | null
+  at: number
+}
+
+export interface SessionDoc {
+  id: 'live'
+  mode: Mode
+  activeMatchId: string | null
+  scene: 'bracket' | 'match' | 'victory'
+  updatedAt: number
+}
+
+export interface MetaDoc {
+  id: 'seed'
+  seedVersion: number
+}
+
+export interface Filter {
+  field: string
+  value: string | number | boolean | null
+}
+
+export interface DataStore {
+  kind: 'local' | 'firebase'
+  ready: Promise<void>
+  subscribeDoc<T extends { id: string }>(
+    col: string,
+    id: string,
+    cb: (doc: T | null) => void,
+  ): () => void
+  subscribeQuery<T extends { id: string }>(
+    col: string,
+    filters: Filter[],
+    cb: (docs: T[]) => void,
+  ): () => void
+  subscribeAnswers(matchId: string, cb: (docs: AnswerDoc[]) => void): () => void
+  getDoc<T>(col: string, id: string): Promise<T | null>
+  list<T>(col: string, filters?: Filter[]): Promise<T[]>
+  save<T extends { id: string }>(col: string, doc: T): Promise<void>
+  saveMany<T extends { id: string }>(col: string, docs: T[]): Promise<void>
+  patch(col: string, id: string, fields: Record<string, unknown>): Promise<void>
+  remove(col: string, id: string): Promise<void>
+  addAnswer(matchId: string, answer: AnswerDoc): Promise<void>
+  claimBook(bookId: string, teacher: { uid: string; name: string }): Promise<boolean>
+  optOutByToken(token: string): Promise<'ok' | 'missing'>
+  replaceModeMatches(mode: Mode, matches: Match[]): Promise<void>
+  resetTeamRecords(mode: Mode): Promise<void>
+}

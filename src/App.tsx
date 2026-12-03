@@ -1,0 +1,45 @@
+import { Route, Routes } from 'react-router-dom'
+import { Shell } from './components/Shell.tsx'
+import { useStoreReady } from './lib/hooks.ts'
+import { DisplayPage } from './pages/DisplayPage.tsx'
+import { HomePage } from './pages/HomePage.tsx'
+import { HostPage } from './pages/HostPage.tsx'
+import { OptOutPage } from './pages/OptOutPage.tsx'
+import { PlayPage } from './pages/PlayPage.tsx'
+import { TeacherBookPage } from './pages/TeacherBookPage.tsx'
+import { TeachersPage } from './pages/TeachersPage.tsx'
+import { TestSubmitPage } from './pages/TestSubmitPage.tsx'
+
+export default function App() {
+  const { ready, error } = useStoreReady()
+  if (error) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-paper px-6 text-ink">
+        <div className="max-w-md">
+          <h1 className="font-display text-4xl">The card catalog didn’t open.</h1>
+          <p className="mt-3 text-sm">{error}</p>
+        </div>
+      </div>
+    )
+  }
+  if (!ready) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-ink text-paper">
+        <p className="font-display text-4xl">Opening the library…</p>
+      </div>
+    )
+  }
+  return (
+    <Routes>
+      <Route path="/" element={<Shell><HomePage /></Shell>} />
+      <Route path="/teachers" element={<Shell><TeachersPage /></Shell>} />
+      <Route path="/teachers/book/:bookId" element={<Shell><TeacherBookPage /></Shell>} />
+      <Route path="/test-submit" element={<Shell><TestSubmitPage /></Shell>} />
+      <Route path="/opt-out" element={<Shell><OptOutPage /></Shell>} />
+      <Route path="/host" element={<HostPage />} />
+      <Route path="/display" element={<DisplayPage />} />
+      <Route path="/play" element={<PlayPage />} />
+      <Route path="*" element={<Shell><HomePage /></Shell>} />
+    </Routes>
+  )
+}

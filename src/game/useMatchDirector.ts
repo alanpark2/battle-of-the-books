@@ -1,0 +1,583 @@
+import { useEffect, useRef, useState } from 'react'
+import { applyMatchResult, standingsFromTeams } from '../lib/bracket.ts'
+import { BOOK_TITLES } from '../lib/books.ts'
+import { ACT2_MS, POINTS, SABOTAGE_MS, SHOT_CLOCK_MS } from '../lib/constants.ts'
+import { pickSpread, relayAssignments, toPool } from '../lib/pick.ts'
+import { loadSecrets, saveSecrets, type HostSecrets } from '../lib/secrets.ts'
+import { emptyPhase } from '../lib/phase.ts'
+import { store } from '../lib/store.ts'
+import type { AnswerDoc, Match, Minigame, Question, SabotageType, Team } from '../types.ts'
+
+function playersFor(match: Match, teamId: string | null) {
+  if (!teamId) return []
+  return Object.entries(match.connectedPlayers)
+    .filter(([, player]) => player.teamId === teamId)
+    .map(([id]) => id)
+}
+
+function activeCount(match: Match, teams: Team[], teamId: string | null) {
+  if (!teamId) return 1
+  const connected = playersFor(match, teamId).length
+  if (connected > 0) return connected
+  return Math.max(1, teams.find((team) => team.id === teamId)?.members.length ?? 1)
+}
+
+function cribFor(question: Pick<Question, 'bookTitle' | 'answer'>) {
+  if (question.answer.trim().toLowerCase() === question.bookTitle.trim().toLowerCase()) return question.bookTitle
+  return `${question.bookTitle} — ${question.answer}`
+}
+
+function publicQuestion(question: Question, showBook: boolean) {
+  return {
+    id: question.id,
+    text: question.question,
+    bookTitle: question.bookTitle,
+    difficulty: question.difficulty,
+    showBook,
+  }
+}
+
+export function useMatchDirector(
+  match: Match | null,
+  bank: Question[],
+  teams: Team[],
+  matches: Match[],
+) {
+  const liveRef = useRef<Match | null>(match)
+  const bankRef = useRef(bank)
+  const teamsRef = useRef(teams)
+  const matchesRef = useRef(matches)
+  const secretsRef = useRef<HostSecrets>({ usedIds: [], crib: '', graded: [] })
+  const dirtyRef = useRef(false)
+  const outstandingRef = useRef(0)
+  const chainRef = useRef(Promise.resolve())
+  const timerRef = useRef<number | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [crib, setCrib] = useState('')
+  const [shotClock, setShotClock] = useState(true)
+  const [stealArmed, setStealArmed] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  bankRef.current = bank
+  teamsRef.current = teams
+  matchesRef.current = matches
+  if (match && !dirtyRef.current) liveRef.current = match
+  else if (match && liveRef.current) {
+    liveRef.current = { ...liveRef.current, connectedPlayers: match.connectedPlayers }
+  }
+
+  useEffect(() => {
+    if (!match) return
+    const secrets = loadSecrets(match.id)
+    secretsRef.current = secrets
+    setCrib(secrets.crib)
+  }, [match?.id])
+
+  useEffect(() => {
+    if (!match || match.status !== 'active') return
+    let primed = false
+    const seen = new Set(loadSecrets(match.id).graded)
+    return store.subscribeAnswers(match.id, (docs) => {
+      if (!primed) {
+        docs.forEach((doc) => seen.add(doc.id))
+        primed = true
+        secretsRef.current.graded = [...seen]
+        saveSecrets(match.id, secretsRef.current)
+        return
+      }
+      for (const doc of docs) {
+        if (seen.has(doc.id)) continue
+        seen.add(doc.id)
+        grade(doc)
+      }
+      secretsRef.current.graded = [...seen]
+      saveSecrets(match.id, secretsRef.current)
+    })
+  }, [match?.id, match?.status])
+
+  function remember(next: HostSecrets) {
+    secretsRef.current = next
+    if (match) saveSecrets(match.id, next)
+    setCrib(next.crib)
+  }
+
+  function schedule(immediate: boolean) {
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+    const run = () => {
+      const current = liveRef.current
+      if (!current) {
+        dirtyRef.current = false
+        return
+      }
+      const payload = {
+        scoreA: current.scoreA,
+        scoreB: current.scoreB,
+        phaseState: current.phaseState,
+        currentAct: current.currentAct,
+        status: current.status,
+        winnerId: current.winnerId,
+        loserId: current.loserId,
+        roomCode: current.roomCode,
+      }
+      outstandingRef.current += 1
+      chainRef.current = chainRef.current
+        .then(() => store.patch('matches', current.id, payload))
+        .finally(() => {
+          outstandingRef.current = Math.max(0, outstandingRef.current - 1)
+          if (outstandingRef.current === 0 && !timerRef.current) dirtyRef.current = false
+        })
+    }
+    if (immediate) {
+      run()
+      return
+    }
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null
+      run()
+    }, 280)
+  }
+
+  function edit(mutator: (next: Match) => void, immediate = true) {
+    const current = liveRef.current
+    if (!current) return
+    const next = structuredClone(current)
+    mutator(next)
+    liveRef.current = next
+    dirtyRef.current = true
+    schedule(immediate)
+  }
+
+  async function consume(questions: Question[]) {
+    const secrets = secretsRef.current
+    const ids = questions.map((question) => question.id)
+    secrets.usedIds = [...new Set([...secrets.usedIds, ...ids])]
+    remember(secrets)
+    await Promise.all(
+      questions.map((question) =>
+        store.patch('questions', question.id, { usedInTournament: true, updatedAt: Date.now() }),
+      ),
+    )
+  }
+
+  function excludeSet() {
+    return new Set(secretsRef.current.usedIds)
+  }
+
+  function grade(answer: AnswerDoc) {
+    const current = liveRef.current
+    if (!current) return
+    const secrets = secretsRef.current
+    const phase = current.phaseState
+    const pair = `${answer.playerId}:${answer.key}`
+
+    if (answer.kind === 'relay' && phase.relay && !phase.relay.locked && answer.choice === secrets.relayAnswer) {
+      secrets.graded = [...secrets.graded, pair]
+      remember(secrets)
+      edit((next) => {
+        if (answer.teamId === next.teamAId) next.scoreA += POINTS.relay
+        else next.scoreB += POINTS.relay
+        if (next.phaseState.relay) {
+          next.phaseState.relay.locked = true
+          next.phaseState.relay.winnerTeamId = answer.teamId
+        }
+      })
+      return
+    }
+
+    if ((answer.kind === 'boss' || answer.kind === 'sabotage') && answer.choiceIndex !== null) {
+      const keys = answer.kind === 'boss' ? secrets.bossKeys : secrets.sabotageKeys
+      if (!keys || keys[answer.key] !== answer.choiceIndex) return
+      if (secrets.graded.includes(pair)) return
+      secrets.graded = [...secrets.graded, pair]
+      remember(secrets)
+      const count = activeCount(current, teamsRef.current, answer.teamId)
+      const gain = 100 / count
+      edit((next) => {
+        const onA = answer.teamId === next.teamAId
+        if (onA) next.scoreA += gain
+        else next.scoreB += gain
+        if (answer.kind === 'boss' && next.phaseState.boss) {
+          if (onA) next.phaseState.boss.damageA += gain
+          else next.phaseState.boss.damageB += gain
+        }
+        if (answer.kind === 'sabotage' && next.phaseState.sabotage) {
+          if (onA) next.phaseState.sabotage.meterA = Math.min(100, next.phaseState.sabotage.meterA + gain)
+          else next.phaseState.sabotage.meterB = Math.min(100, next.phaseState.sabotage.meterB + gain)
+        }
+      }, false)
+      return
+    }
+
+    if (answer.kind === 'power' && phase.sabotage) {
+      const onA = answer.teamId === current.teamAId
+      const meter = onA ? phase.sabotage.meterA : phase.sabotage.meterB
+      if (meter < 100) return
+      if (phase.sabotage.active && phase.sabotage.active.endsAt > Date.now()) return
+      const type = answer.choice as SabotageType
+      if (!['blizzard', 'scramble', 'heist'].includes(type)) return
+      secrets.graded = [...secrets.graded, pair]
+      remember(secrets)
+      edit((next) => {
+        const sabotage = next.phaseState.sabotage
+        if (!sabotage) return
+        if (onA) sabotage.meterA = 0
+        else sabotage.meterB = 0
+        const against = onA ? next.teamBId : next.teamAId
+        if (!against) return
+        sabotage.active = {
+          againstTeamId: against,
+          type,
+          endsAt: Date.now() + SABOTAGE_MS,
+          byName: answer.playerName,
+        }
+        if (type === 'heist') {
+          if (onA) {
+            const steal = Math.round(next.scoreB * 0.15)
+            next.scoreB = Math.max(0, next.scoreB - steal)
+            next.scoreA += steal
+          } else {
+            const steal = Math.round(next.scoreA * 0.15)
+            next.scoreA = Math.max(0, next.scoreA - steal)
+            next.scoreB += steal
+          }
+        }
+      })
+    }
+
+    if (answer.kind === 'wager' && phase.wager && secrets.wager && answer.wagerPercent !== null) {
+      const percent = Math.max(0, Math.min(50, Math.round(answer.wagerPercent)))
+      if (answer.teamId === current.teamAId && secrets.wager.percentA === null) secrets.wager.percentA = percent
+      if (answer.teamId === current.teamBId && secrets.wager.percentB === null) secrets.wager.percentB = percent
+      remember(secrets)
+      edit((next) => {
+        if (!next.phaseState.wager) return
+        if (answer.teamId === next.teamAId) next.phaseState.wager.lockedA = true
+        if (answer.teamId === next.teamBId) next.phaseState.wager.lockedB = true
+      })
+    }
+  }
+
+  return {
+    error,
+    setError,
+    crib,
+    shotClock,
+    setShotClock,
+    stealArmed,
+    busy,
+    clearError() {
+      setError(null)
+    },
+    toggleSteal() {
+      setStealArmed((value) => !value)
+    },
+    revealAct1() {
+      const current = liveRef.current
+      if (!current) return
+      if (current.phaseState.act1Index >= current.phaseState.act1Total) return
+      const [question] = pickSpread(bankRef.current, 1, { exclude: excludeSet() })
+      if (!question) {
+        setError('No unused questions left in this mode. Reset the used flags or add more.')
+        return
+      }
+      setError(null)
+      const showBook = question.answer.trim().toLowerCase() !== question.bookTitle.trim().toLowerCase()
+      const secrets = secretsRef.current
+      secrets.crib = cribFor(question)
+      remember(secrets)
+      void consume([question])
+      edit((next) => {
+        next.currentAct = 1
+        next.phaseState.act = 1
+        next.phaseState.question = publicQuestion(question, showBook)
+        next.phaseState.answerReveal = null
+        next.phaseState.timerEndsAt = shotClock ? Date.now() + SHOT_CLOCK_MS : null
+      })
+    },
+    award(side: 'A' | 'B', act: 1 | 3) {
+      const points = act === 3 ? POINTS.act3 : stealArmed ? POINTS.steal : POINTS.act1
+      setStealArmed(false)
+      edit((next) => {
+        if (side === 'A') next.scoreA += points
+        else next.scoreB += points
+        next.phaseState.answerReveal = secretsRef.current.crib
+      })
+    },
+    bonus(side: 'A' | 'B') {
+      edit((next) => {
+        if (side === 'A') next.scoreA += 1
+        else next.scoreB += 1
+      })
+    },
+    skip() {
+      edit((next) => {
+        next.phaseState.answerReveal = secretsRef.current.crib || next.phaseState.answerReveal
+        next.phaseState.question = null
+        next.phaseState.timerEndsAt = null
+        if (next.phaseState.act === 1) next.phaseState.act1Index += 1
+        if (next.phaseState.act === 3 && !next.phaseState.wager) next.phaseState.act3Index += 1
+      })
+    },
+    startAct2() {
+      edit((next) => {
+        next.currentAct = 2
+        next.phaseState.act = 2
+        next.phaseState.question = null
+        next.phaseState.answerReveal = null
+        next.phaseState.timerEndsAt = null
+        next.phaseState.wheelSpinning = false
+        next.phaseState.wheelResult = null
+        next.phaseState.minigame = null
+        next.phaseState.minigameStarted = false
+      })
+      const secrets = secretsRef.current
+      secrets.crib = 'Act 2 is on the Chromebooks. Spin the wheel, then start the minigame.'
+      remember(secrets)
+    },
+    spinWheel() {
+      const result: Minigame = (['relay', 'boss', 'sabotage'] as const)[Math.floor(Math.random() * 3)]
+      edit((next) => {
+        next.phaseState.wheelSpinning = true
+        next.phaseState.wheelResult = result
+        next.phaseState.spinStartedAt = Date.now()
+        next.phaseState.minigameStarted = false
+        next.phaseState.minigame = null
+      })
+    },
+    startMinigame() {
+      const current = liveRef.current
+      if (!current?.phaseState.wheelResult) return
+      const result = current.phaseState.wheelResult
+      const titles = [...new Set([...BOOK_TITLES, ...bankRef.current.map((question) => question.bookTitle)])]
+      if (result === 'relay') {
+        const [question] = pickSpread(bankRef.current, 1, { exclude: excludeSet() })
+        if (!question) {
+          setError('Book Relay needs an unused question.')
+          return
+        }
+        const secrets = secretsRef.current
+        secrets.relayAnswer = question.bookTitle
+        secrets.crib = `Relay answer: ${question.bookTitle}`
+        remember(secrets)
+        void consume([question])
+        const assignments = {
+          ...relayAssignments(playersFor(current, current.teamAId), question.bookTitle, titles),
+          ...relayAssignments(playersFor(current, current.teamBId), question.bookTitle, titles),
+        }
+        edit((next) => {
+          next.phaseState.minigame = 'relay'
+          next.phaseState.minigameStarted = true
+          next.phaseState.wheelSpinning = false
+          next.phaseState.minigameEndsAt = Date.now() + ACT2_MS.relay
+          next.phaseState.relay = {
+            prompt: question.question,
+            assignments,
+            winnerTeamId: null,
+            locked: false,
+          }
+        })
+        return
+      }
+      const questions = pickSpread(bankRef.current, 12, { exclude: excludeSet() })
+      if (questions.length < 4) {
+        setError('The chaos round needs at least 4 unused questions.')
+        return
+      }
+      const built = toPool(questions, titles)
+      const secrets = secretsRef.current
+      if (result === 'boss') secrets.bossKeys = built.keys
+      else secrets.sabotageKeys = built.keys
+      secrets.crib = 'Chromebooks are scoring this round. The right choice is the book the question describes.'
+      remember(secrets)
+      void consume(questions)
+      edit((next) => {
+        next.phaseState.minigame = result
+        next.phaseState.minigameStarted = true
+        next.phaseState.wheelSpinning = false
+        next.phaseState.minigameEndsAt = Date.now() + ACT2_MS[result]
+        if (result === 'boss') {
+          next.phaseState.boss = { pool: built.pool, damageA: 0, damageB: 0, bossName: 'Madame Overdue' }
+        } else {
+          next.phaseState.sabotage = { pool: built.pool, meterA: 0, meterB: 0, active: null }
+        }
+      })
+    },
+    endMinigame() {
+      edit((next) => {
+        next.currentAct = 3
+        next.phaseState.act = 3
+        next.phaseState.minigameStarted = false
+        next.phaseState.question = null
+        next.phaseState.answerReveal = null
+      })
+    },
+    revealAct3() {
+      const current = liveRef.current
+      if (!current) return
+      if (current.phaseState.act3Index >= current.phaseState.act3Total) return
+      const [question] = pickSpread(bankRef.current, 1, {
+        difficulty: 'difficult',
+        plotOnly: true,
+        exclude: excludeSet(),
+      })
+      if (!question) {
+        setError('No unused difficult plot questions left.')
+        return
+      }
+      setError(null)
+      const secrets = secretsRef.current
+      secrets.crib = cribFor(question)
+      remember(secrets)
+      void consume([question])
+      edit((next) => {
+        next.phaseState.question = publicQuestion(question, true)
+        next.phaseState.answerReveal = null
+        next.phaseState.timerEndsAt = shotClock ? Date.now() + SHOT_CLOCK_MS : null
+      })
+    },
+    beginWager() {
+      const [question] = pickSpread(bankRef.current, 1, {
+        difficulty: 'difficult',
+        plotOnly: true,
+        exclude: excludeSet(),
+      })
+      if (!question) {
+        setError('The final wager needs one unused difficult question.')
+        return
+      }
+      setError(null)
+      const secrets = secretsRef.current
+      secrets.wager = { prompt: question.question, answer: question.answer, percentA: null, percentB: null }
+      secrets.crib = cribFor(question)
+      remember(secrets)
+      void consume([question])
+      edit((next) => {
+        next.phaseState.question = null
+        next.phaseState.answerReveal = null
+        next.phaseState.wager = {
+          bookTitle: question.bookTitle,
+          question: null,
+          questionRevealed: false,
+          lockedA: false,
+          lockedB: false,
+          resolved: false,
+          percentA: null,
+          percentB: null,
+          correctA: null,
+          correctB: null,
+          deltaA: null,
+          deltaB: null,
+        }
+      })
+    },
+    revealWager() {
+      const secrets = secretsRef.current
+      if (!secrets.wager) return
+      edit((next) => {
+        if (!next.phaseState.wager) return
+        next.phaseState.wager.questionRevealed = true
+        next.phaseState.wager.question = {
+          id: 'wager',
+          text: secrets.wager?.prompt ?? '',
+          bookTitle: next.phaseState.wager.bookTitle,
+          difficulty: 'difficult',
+          showBook: true,
+        }
+      })
+    },
+    gradeWager(side: 'A' | 'B', correct: boolean) {
+      const secrets = secretsRef.current
+      if (!secrets.wager) return
+      const already = liveRef.current?.phaseState.wager
+      if (side === 'A' && already?.correctA !== null && already?.correctA !== undefined) return
+      if (side === 'B' && already?.correctB !== null && already?.correctB !== undefined) return
+      edit((next) => {
+        const wager = next.phaseState.wager
+        if (!wager) return
+        const percent = side === 'A' ? (secrets.wager?.percentA ?? 0) : (secrets.wager?.percentB ?? 0)
+        const currentScore = side === 'A' ? next.scoreA : next.scoreB
+        const delta = Math.round((currentScore * percent) / 100)
+        const updated = correct ? currentScore + delta : Math.max(0, currentScore - delta)
+        if (side === 'A') {
+          next.scoreA = updated
+          wager.correctA = correct
+          wager.percentA = percent
+          wager.deltaA = correct ? delta : -delta
+        } else {
+          next.scoreB = updated
+          wager.correctB = correct
+          wager.percentB = percent
+          wager.deltaB = correct ? delta : -delta
+        }
+        wager.resolved = wager.correctA !== null && wager.correctB !== null
+        if (wager.resolved) next.phaseState.answerReveal = secrets.crib
+      })
+    },
+    async endMatch() {
+      const current = liveRef.current
+      if (!current?.teamAId || !current.teamBId) return
+      if (Math.round(current.scoreA) === Math.round(current.scoreB)) {
+        setError('Scores are tied. Give one team a bonus point, then end the match.')
+        return
+      }
+      setBusy(true)
+      setError(null)
+      try {
+        const winnerId = current.scoreA > current.scoreB ? current.teamAId : current.teamBId
+        const merged = matchesRef.current.map((item) =>
+          item.id === current.id ? { ...item, scoreA: current.scoreA, scoreB: current.scoreB } : item,
+        )
+        const result = applyMatchResult(merged, standingsFromTeams(teamsRef.current), current.id, winnerId)
+        const finished = result.matches.find((item) => item.id === current.id)
+        if (finished) finished.phaseState = current.phaseState
+        await store.saveMany('matches', result.matches)
+        const nextTeams = teamsRef.current.map((team) => {
+          const standing = result.standings.find((item) => item.id === team.id)
+          return standing ? { ...team, ...standing } : team
+        })
+        await store.saveMany('teams', nextTeams)
+        const session = await store.getDoc<{ id: 'live'; mode: Match['mode'] }>('session', 'live')
+        await store.save('session', {
+          id: 'live',
+          mode: session?.mode ?? current.mode,
+          activeMatchId: current.id,
+          scene: 'victory',
+          updatedAt: Date.now(),
+        })
+        liveRef.current = result.matches.find((item) => item.id === current.id) ?? current
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : 'The bracket did not advance.')
+      } finally {
+        setBusy(false)
+      }
+    },
+    async cancelMatch() {
+      const current = liveRef.current
+      if (!current) return
+      setBusy(true)
+      try {
+        await store.patch('matches', current.id, {
+          status: 'pending',
+          roomCode: null,
+          scoreA: 0,
+          scoreB: 0,
+          winnerId: null,
+          loserId: null,
+          connectedPlayers: {},
+          phaseState: emptyPhase(current.phaseState.act1Total),
+          currentAct: 1,
+        })
+        const session = await store.getDoc<{ mode: Match['mode'] }>('session', 'live')
+        await store.save('session', {
+          id: 'live',
+          mode: session?.mode ?? current.mode,
+          activeMatchId: null,
+          scene: 'bracket',
+          updatedAt: Date.now(),
+        })
+      } finally {
+        setBusy(false)
+      }
+    },
+  }
+}
