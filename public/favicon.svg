@@ -1,6 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#102027"/>
-  <path d="M14 16h16c4 4 4 28 0 32H14V16z" fill="#e2b15a"/>
-  <path d="M50 16H34c-4 4-4 28 0 32h16V16z" fill="#f6f1e7"/>
-  <path d="M32 18v28" stroke="#102027" stroke-width="2"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#56007f"/><polygon points="53.9,429.6 108.0,376.3 130.5,399.1 76.4,452.4" fill="#6B3E1E"/><ellipse cx="56.6" cy="449.4" rx="24.0" ry="24.0" fill="#E2C16A"/><polygon points="70.1,340.6 87.2,323.8 182.7,420.7 165.6,437.5" fill="#E2C16A"/><polygon points="109.7,340.9 390.9,96.6 454.0,58.0 414.5,120.5 165.9,397.9" fill="#F4F4F8"/><line x1="146.3" y1="361.0" x2="419.8" y2="91.7" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/><polygon points="435.6,452.4 381.5,399.1 404.0,376.3 458.1,429.6" fill="#6B3E1E"/><ellipse cx="455.4" cy="449.4" rx="24.0" ry="24.0" fill="#E2C16A"/><polygon points="346.4,437.5 329.3,420.7 424.8,323.8 441.9,340.6" fill="#E2C16A"/><polygon points="346.1,397.9 97.5,120.5 58.0,58.0 121.1,96.6 402.3,340.9" fill="#F4F4F8"/><line x1="365.7" y1="361.0" x2="92.2" y2="91.7" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/><polygon points="256.0,219.0 264.0,245.0 290.0,253.0 264.0,261.0 256.0,287.0 248.0,261.0 222.0,253.0 248.0,245.0" fill="#FFE14A"/><ellipse cx="256.0" cy="253.0" rx="8.0" ry="8.0" fill="#FFF8C4"/></svg>

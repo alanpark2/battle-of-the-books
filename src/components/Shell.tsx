@@ -23,7 +23,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="border-b border-black/10 bg-white">
           <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:py-4">
             <Link to="/" className="flex min-w-0 items-center gap-3">
-              <img src="/bems-bee.png" alt="" className="h-12 w-12 shrink-0 object-contain sm:h-14 sm:w-14" />
+              <img src="/crossed-swords.gif" alt="" width={640} height={360} className="h-16 w-auto shrink-0 sm:h-24" />
               <span className="min-w-0">
                 <span className="block text-lg font-black leading-tight text-[#56007f] sm:text-2xl">Box Elder Middle School</span>
                 <span className="block text-xs font-bold leading-snug sm:text-sm">Empowering All Students to Succeed</span>
