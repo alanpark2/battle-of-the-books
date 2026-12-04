@@ -26,7 +26,7 @@ export default function App() {
   }
   if (!ready) {
     return (
-      <div className="grid min-h-screen place-items-center bg-ink text-paper">
+      <div className="grid min-h-screen place-items-center bg-[#56007f] text-white">
         <p className="font-display text-4xl">Opening the library…</p>
       </div>
     )

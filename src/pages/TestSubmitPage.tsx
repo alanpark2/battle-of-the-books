@@ -100,7 +100,7 @@ export function TestSubmitPage() {
           <button
             type="button"
             aria-pressed={bookId === 'general-trivia'}
-            className={`rounded-2xl border px-3 py-3 text-left ${bookId === 'general-trivia' ? 'border-ink bg-ink text-paper' : 'border-ink/10 bg-white'}`}
+            className={`border px-3 py-3 text-left ${bookId === 'general-trivia' ? 'border-[#56007f] bg-[#56007f] text-white' : 'border-black/10 bg-white'}`}
             onClick={() => setBookId('general-trivia')}
           >
             General trivia

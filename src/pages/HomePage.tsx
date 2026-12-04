@@ -70,45 +70,35 @@ export function HomePage() {
 
   return (
     <div className="space-y-12">
-      <section className="grid items-end gap-8 lg:grid-cols-[1.4fr_0.8fr]">
-        <div>
-          <p className="text-sm uppercase tracking-[0.22em] text-teal">Middle school show night</p>
-          <h1 className="mt-3 max-w-3xl font-display text-5xl leading-none sm:text-7xl">
-            Twenty-two books. One bracket. Buzzers up.
-          </h1>
-          <p className="mt-5 max-w-2xl text-lg text-ink/75">
-            Battle of the Books runs like a live game show: Eggspert buzzers in act one, Chromebook chaos in act two, and a wager that can swing the match. Losers fall into the Redemption Bracket and fight their way back.
-          </p>
-        </div>
-        <div className="rounded-3xl bg-ink p-6 text-paper">
-          <p className="font-display text-3xl text-gold">Tonight’s doors</p>
-          <div className="mt-4 grid gap-2 text-sm">
-            <Link className="rounded-2xl bg-white/10 px-4 py-3 hover:bg-white/15" to="/play">Join a live room from a Chromebook</Link>
-            <Link className="rounded-2xl bg-white/10 px-4 py-3 hover:bg-white/15" to="/host">Open the host console</Link>
-            <Link className="rounded-2xl bg-white/10 px-4 py-3 hover:bg-white/15" to="/display">Open the projector</Link>
-          </div>
-        </div>
+      <section className="bleed -mt-8 bg-[#56007f] px-4 py-16 text-center text-white sm:py-20">
+        <p className="text-sm font-bold uppercase tracking-[0.22em]">Battle of the Books</p>
+        <h1 className="mx-auto mt-3 max-w-4xl font-display text-4xl uppercase leading-tight sm:text-6xl">
+          Welcome to Box Elder Middle School
+        </h1>
+        <p className="mx-auto mt-4 max-w-2xl text-lg text-white/90">
+          Twenty-two books. One bracket. Buzzers up. Eggspert buzzers in act one, Chromebooks in act two, and a wager that can swing the match.
+        </p>
       </section>
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {[
           [Users, 'Register a team', 'Two to ten readers split the twenty-two books.', '#register'],
-          [Swords, 'Join the live game', 'Enter the four-letter room code on /play.', '/play'],
+          [Swords, 'Join the live game', 'Enter the four-letter room code from a Chromebook.', '/play'],
           [BookOpen, 'Adult readers', 'Teachers and parents claim a book and stock it with 20 questions.', '/teachers'],
           [FlaskConical, 'Test trivia', 'Library club dummy questions stay in demo mode.', '/test-submit'],
         ].map(([Icon, title, copy, href]) => (
-          <Link key={String(title)} to={String(href)} className="rounded-3xl border border-ink/10 bg-white p-5 hover:border-ink/30">
-            <Icon className="size-5" aria-hidden />
-            <h2 className="mt-4 font-display text-2xl">{title as string}</h2>
+          <Link key={String(title)} to={String(href)} className="border border-black/10 border-l-4 border-l-[#56007f] bg-white p-5 hover:bg-[#f7f2fa]">
+            <Icon className="size-5 text-[#56007f]" aria-hidden />
+            <h2 className="mt-4 font-display text-2xl uppercase">{title as string}</h2>
             <p className="mt-2 text-sm text-ink/70">{copy as string}</p>
           </Link>
         ))}
       </section>
 
-      <section id="register" className="grid gap-8 lg:grid-cols-[1fr_0.8fr]">
-        <form onSubmit={(event) => void submit(event)} className="space-y-4 rounded-3xl border border-ink/10 bg-white p-6">
-          <h2 className="font-display text-4xl">Register a team</h2>
-          <div className="flex gap-2">
+      <section id="register" className="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)]">
+        <form onSubmit={(event) => void submit(event)} className="min-w-0 space-y-4 rounded-3xl border border-ink/10 bg-white p-6">
+          <h2 className="font-display text-4xl uppercase">Register a team</h2>
+          <div className="flex flex-wrap gap-2">
             {(['demo', 'live'] as const).map((value) => (
               <Button key={value} type="button" variant={mode === value ? 'default' : 'outline'} onClick={() => setMode(value)}>
                 {value === 'demo' ? 'Demo mode' : 'Live tournament'}
@@ -131,7 +121,7 @@ export function HomePage() {
                 aria-label={`Reader ${index + 1}`}
               />
             ))}
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" disabled={members.length >= 10} onClick={() => setMembers((current) => [...current, ''])}>
                 Add a reader
               </Button>
@@ -144,8 +134,8 @@ export function HomePage() {
           {message ? <p className="text-sm text-teal">{message}</p> : null}
           <Button type="submit" className="h-11" disabled={saving}>{saving ? 'Saving…' : 'Save team'}</Button>
         </form>
-        <aside className="space-y-3">
-          <h2 className="font-display text-3xl">{mode === 'demo' ? 'Demo roster' : 'Live roster'}</h2>
+        <aside className="min-w-0 space-y-3">
+          <h2 className="font-display text-3xl uppercase">{mode === 'demo' ? 'Demo roster' : 'Live roster'}</h2>
           {teams.loading ? <p>Loading teams…</p> : null}
           {!teams.loading && teams.data.length === 0 ? <p className="text-sm text-ink/70">No teams in this mode yet.</p> : null}
           <ul className="space-y-2">
@@ -170,8 +160,8 @@ export function HomePage() {
           ['Act 2', 'Chaos round', 'A wheel picks Book Relay, Boss Rush, or Plot Twist. Chromebooks tap short choices, and team size never decides the match.'],
           ['Act 3', 'Boss round', 'Three double-point questions, then a secret wager. The team types one answer and the host judges it.'],
         ].map(([act, title, copy]) => (
-          <article key={act} className="rounded-3xl bg-paper-2 p-5">
-            <p className="text-xs uppercase tracking-[0.18em] text-teal">{act}</p>
+          <article key={act} className="border border-black/10 border-l-4 border-l-[#56007f] bg-[#f4f4f4] p-5">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#56007f]">{act}</p>
             <h3 className="mt-2 font-display text-3xl">{title}</h3>
             <p className="mt-2 text-sm text-ink/75">{copy}</p>
           </article>

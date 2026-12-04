@@ -237,16 +237,16 @@ function Wheel({ result, spinning }: { result: Match['phaseState']['wheelResult'
         <div className="absolute inset-0 overflow-hidden rounded-full">
           <motion.div
             className="size-full"
-            style={{ background: 'conic-gradient(#e2b15a 0 120deg, #1f8a70 120deg 240deg, #e15a45 240deg 360deg)' }}
+            style={{ background: 'conic-gradient(#ffffff 0 120deg, #d7b3ea 120deg 240deg, #2a0042 240deg 360deg)' }}
             animate={{ rotate: result ? rotation : 0 }}
             transition={{ duration: spinning ? 4.2 : 0.2, ease: [0.12, 0.7, 0.08, 1] }}
           />
         </div>
       </div>
       <div className="mt-6 flex flex-wrap justify-center gap-3 text-sm">
-        <span className="rounded-full bg-[#e2b15a] px-3 py-1 text-ink">Book Relay</span>
-        <span className="rounded-full bg-[#1f8a70] px-3 py-1">Boss Rush</span>
-        <span className="rounded-full bg-[#e15a45] px-3 py-1">Plot Twist</span>
+        <span className="rounded-full bg-white px-3 py-1 text-[#56007f]">Book Relay</span>
+        <span className="rounded-full bg-[#d7b3ea] px-3 py-1 text-[#2a0042]">Boss Rush</span>
+        <span className="rounded-full bg-[#2a0042] px-3 py-1 text-white">Plot Twist</span>
       </div>
       <p className="mt-4 font-display text-5xl">{result ? MINIGAME_LABEL[result] : 'Spin it'}</p>
     </div>
@@ -261,7 +261,7 @@ function BossPanel({ nameA, nameB, damageA, damageB, title }: { nameA: string; n
       <p className="text-sm uppercase tracking-[0.2em] text-gold">{title}</p>
       <p className="mt-2 text-lg">Questions are on the Chromebooks.</p>
       <div className="mx-auto mt-4 h-8 max-w-xl overflow-hidden rounded-full bg-white/10">
-        <div className="h-full bg-teal" style={{ width: `${left}%` }} />
+        <div className="h-full bg-white" style={{ width: `${left}%` }} />
       </div>
       <p className="mt-2 text-sm">Still standing</p>
       <div className="mt-8 grid grid-cols-2 gap-6">

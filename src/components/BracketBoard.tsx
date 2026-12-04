@@ -25,7 +25,9 @@ function Slot({
   const label = teamId ? nameOf(teams, teamId) : side === 'A' ? 'Waiting' : 'Waiting'
   const className = `truncate rounded-full px-3 py-1.5 text-sm font-semibold ${
     winner
-      ? 'bg-gold text-ink'
+      ? dark
+        ? 'bg-white text-[#56007f]'
+        : 'bg-[#56007f] text-white'
       : dark
         ? 'bg-white/10 text-paper'
         : 'bg-ink text-paper'
@@ -46,7 +48,7 @@ function Card({ match, teams, highlightId, dark }: { match: Match; teams: Team[]
     <article
       className={`w-56 rounded-2xl border p-3 ${
         dark ? 'border-white/10 bg-white/5 text-paper' : 'border-ink/10 bg-white text-ink'
-      } ${live ? 'ring-2 ring-gold' : ''}`}
+      } ${live ? (dark ? 'ring-2 ring-white' : 'ring-2 ring-[#56007f]') : ''}`}
     >
       <p className="mb-2 flex items-center justify-between text-[11px] uppercase tracking-[0.16em] opacity-70">
         <span>{match.label}</span>

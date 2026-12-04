@@ -249,7 +249,7 @@ function BookSettingsRow({ book }: { book: Book }) {
               accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
               aria-label={`Cover image for ${book.title}`}
               disabled={imageState === 'saving'}
-              className="block w-full text-sm file:mr-3 file:rounded-full file:border-0 file:bg-ink file:px-3 file:py-2 file:text-sm file:text-paper"
+              className="block w-full text-sm file:mr-3 file:rounded-sm file:border-0 file:bg-[#56007f] file:px-3 file:py-2 file:text-sm file:text-white"
               onChange={(event) => {
                 const file = event.target.files?.[0]
                 event.target.value = ''

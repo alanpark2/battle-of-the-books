@@ -159,7 +159,7 @@ function Console() {
         </div>
       </header>
       {!firebaseConfigured ? (
-        <p className="rounded-2xl bg-gold/40 px-4 py-3 text-sm">
+        <p className="rounded-2xl bg-[#f3e6fb] px-4 py-3 text-sm">
           This browser is the tournament database until Firebase env vars are set. Keep host, projector, and Chromebook views as tabs on this device. Demo questions are already loaded.
         </p>
       ) : null}
@@ -180,7 +180,7 @@ function Console() {
               <a className="text-sm underline" href={`/play?room=${active.roomCode}`} target="_blank" rel="noreferrer">Open a Chromebook</a>
             </div>
           </div>
-          <div className="rounded-2xl bg-gold/30 p-4">
+          <div className="rounded-2xl bg-[#f3e6fb] p-4">
             <p className="text-xs uppercase tracking-[0.16em]">Judge’s answer — not on the projector</p>
             <p className="mt-1 text-lg">{director.crib || 'Reveal a question to see the answer.'}</p>
             {active.phaseState.question ? (
