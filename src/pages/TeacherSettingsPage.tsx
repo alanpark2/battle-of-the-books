@@ -7,8 +7,9 @@ import { BookCover } from '../components/BookCover.tsx'
 import { TeacherGate } from '../components/TeacherGate.tsx'
 import { useAuth } from '../lib/auth.tsx'
 import { useQuery } from '../lib/hooks.ts'
-import { canOpenProgramSettings, saveAccessCode, saveBookCover, saveBookTitle } from '../lib/programSettings.ts'
-import { firebaseConfigured, store } from '../lib/store.ts'
+import { canOpenProgramSettings, saveAccessCode, saveBookAuthor, saveBookCover, saveBookTitle } from '../lib/programSettings.ts'
+import { firebaseConfigured } from '../lib/store.ts'
+import { useEnsureShelf } from '../lib/useEnsureShelf.ts'
 import type { Book } from '../types.ts'
 
 export function TeacherSettingsPage() {
@@ -25,11 +26,7 @@ function Settings() {
   const [code, setCode] = useState('')
   const [codeState, setCodeState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [codeError, setCodeError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!auth.teacher) return
-    void store.seedLibrary().catch(() => undefined)
-  }, [auth.teacher])
+  const shelf = useEnsureShelf(auth.teacher?.id ?? null, auth.user?.email ?? null)
 
   if (!auth.user) return null
   if (!canOpenProgramSettings(auth.user.email, firebaseConfigured)) {
@@ -109,12 +106,13 @@ function Settings() {
         <div>
           <h2 className="font-display text-3xl">Titles and covers</h2>
           <p className="mt-2 max-w-2xl text-sm text-ink/75">
-            A new title shows on the teacher board, in a live match, on the projector, on Chromebooks, and on the trivia form. Questions already filed under the book keep the new name.
+            These 22 slots are this year’s list. Replace each title and author with the books you are using. A new title shows on the teacher board, in a live match, on the projector, on Chromebooks, and on the trivia form. Questions already filed under that slot keep the new name.
           </p>
         </div>
-        {books.loading ? <p role="status">Loading the shelf…</p> : null}
-        {!books.loading && ordered.length === 0 ? (
-          <p className="text-sm text-ink/75">The shelf is empty. Open the teacher board once so the 22 books can be created, then come back to Settings.</p>
+        {shelf.working ? <p role="status">Creating the 22 book slots…</p> : null}
+        {books.loading && !shelf.working ? <p role="status">Loading the shelf…</p> : null}
+        {!books.loading && !shelf.working && ordered.length === 0 ? (
+          <p role="alert" className="text-sm text-coral">{shelf.error ?? 'The book list did not save.'}</p>
         ) : null}
         <div className="grid gap-3 lg:grid-cols-2">
           {ordered.map((book) => (
@@ -128,6 +126,7 @@ function Settings() {
 
 function BookSettingsRow({ book }: { book: Book }) {
   const [title, setTitle] = useState(book.title)
+  const [author, setAuthor] = useState(book.author)
   const [titleState, setTitleState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [titleError, setTitleError] = useState<string | null>(null)
   const [imageState, setImageState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
@@ -137,14 +136,19 @@ function BookSettingsRow({ book }: { book: Book }) {
     setTitle(book.title)
   }, [book.title])
 
-  async function saveTitle() {
+  useEffect(() => {
+    setAuthor(book.author)
+  }, [book.author])
+
+  async function saveDetails() {
     setTitleState('saving')
     setTitleError(null)
     try {
       await saveBookTitle(book.id, title)
+      await saveBookAuthor(book.id, author)
       setTitleState('saved')
     } catch (reason) {
-      setTitleError(reason instanceof Error ? reason.message : 'The title did not save.')
+      setTitleError(reason instanceof Error ? reason.message : 'The book did not save.')
       setTitleState('error')
     }
   }
@@ -172,7 +176,6 @@ function BookSettingsRow({ book }: { book: Book }) {
           )}
         </div>
         <div className="min-w-0 flex-1 space-y-2">
-          <p className="text-xs uppercase tracking-[0.16em] text-ink/50">{book.author}</p>
           <Label htmlFor={`title-${book.id}`}>Title</Label>
           <Input
             id={`title-${book.id}`}
@@ -183,14 +186,24 @@ function BookSettingsRow({ book }: { book: Book }) {
               if (titleState !== 'idle') setTitleState('idle')
             }}
           />
+          <Label htmlFor={`author-${book.id}`}>Author</Label>
+          <Input
+            id={`author-${book.id}`}
+            value={author}
+            className="h-11"
+            onChange={(event) => {
+              setAuthor(event.target.value)
+              if (titleState !== 'idle') setTitleState('idle')
+            }}
+          />
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button className="h-10 w-full sm:w-auto" disabled={titleState === 'saving'} onClick={() => void saveTitle()}>
-              {titleState === 'saving' ? 'Saving title…' : 'Save title'}
+            <Button className="h-10 w-full sm:w-auto" disabled={titleState === 'saving'} onClick={() => void saveDetails()}>
+              {titleState === 'saving' ? 'Saving…' : 'Save title and author'}
             </Button>
           </div>
           {!title.trim() && titleState === 'idle' ? <p className="text-xs text-ink/60">A book needs a title before it can be saved.</p> : null}
-          {titleState === 'saving' ? <p role="status" className="text-xs text-ink/70">Saving title…</p> : null}
-          {titleState === 'saved' ? <p role="status" className="text-xs text-teal">Title saved. The shelf and the question bank now use this name.</p> : null}
+          {titleState === 'saving' ? <p role="status" className="text-xs text-ink/70">Saving…</p> : null}
+          {titleState === 'saved' ? <p role="status" className="text-xs text-teal">Saved. The shelf and the question bank now use this title.</p> : null}
           {titleState === 'error' && titleError ? <p role="alert" className="text-xs text-coral">{titleError}</p> : null}
           <div className="space-y-1">
             <Label htmlFor={`cover-${book.id}`}>Cover image</Label>

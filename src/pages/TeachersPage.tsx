@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,7 @@ import { useQuery } from '../lib/hooks.ts'
 import { last10 } from '../lib/phone.ts'
 import { canOpenProgramSettings } from '../lib/programSettings.ts'
 import { firebaseConfigured, store } from '../lib/store.ts'
+import { useEnsureShelf } from '../lib/useEnsureShelf.ts'
 import type { Book, Question, Weekday } from '../types.ts'
 
 const DAYS: Weekday[] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']
@@ -39,11 +40,7 @@ function Portal() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [editing, setEditing] = useState<Question | null>(null)
-
-  useEffect(() => {
-    if (!teacher) return
-    void store.seedLibrary().catch(() => undefined)
-  }, [teacher])
+  const shelf = useEnsureShelf(teacher?.id ?? null, auth.user?.email ?? null)
 
   if (!teacher || !auth.user) return null
   const ordered = books.data.slice().sort((a, b) => a.orderIndex - b.orderIndex)
@@ -126,7 +123,11 @@ function Portal() {
       </div>
       {notice ? <p className="text-sm text-teal">{notice}</p> : null}
       {error ? <p className="text-sm text-coral">{error}</p> : null}
-      {books.loading ? <p>Loading the shelves…</p> : null}
+      {shelf.working ? <p role="status">Creating the 22 book slots…</p> : null}
+      {books.loading && !shelf.working ? <p role="status">Loading the shelves…</p> : null}
+      {!books.loading && !shelf.working && ordered.length === 0 ? (
+        <p role="alert" className="text-sm text-coral">{shelf.error ?? 'The book list did not save. Open Settings and try again.'}</p>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {ordered.map((book) => {
           const mineCount = book.questionCount

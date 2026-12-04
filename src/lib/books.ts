@@ -39,3 +39,18 @@ export const BOOK_TITLES = BOOKS.map((book) => book.title)
 export function bookById(id: string): Book | undefined {
   return BOOKS.find((book) => book.id === id)
 }
+
+/** Fields written when a slot is first created. A null cover is left off so older security rules still accept the document. */
+export function bookCreatePayload(book: Book) {
+  const payload: Omit<Book, 'imageUrl'> & { imageUrl?: string } = {
+    id: book.id,
+    title: book.title,
+    author: book.author,
+    orderIndex: book.orderIndex,
+    claimedByUid: null,
+    claimedByName: null,
+    questionCount: book.questionCount,
+  }
+  if (book.imageUrl) payload.imageUrl = book.imageUrl
+  return payload
+}

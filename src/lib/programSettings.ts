@@ -31,6 +31,29 @@ async function postAdmin(body: Record<string, unknown>) {
   if (!response.ok) throw new Error(payload.error || 'That setting did not save.')
 }
 
+export async function ensureBookShelf(books: Book[]) {
+  if (store.kind !== 'firebase') return
+  await postAdmin({
+    action: 'ensureShelf',
+    books: books.map((book) => ({
+      id: book.id,
+      title: book.title,
+      author: book.author,
+      orderIndex: book.orderIndex,
+    })),
+  })
+}
+
+export async function saveBookAuthor(bookId: string, author: string) {
+  const trimmed = author.trim()
+  if (!trimmed) throw new Error('Type an author before saving.')
+  if (trimmed.length > 80) throw new Error('Keep the author under 80 characters.')
+  const book = await store.getDoc<Book>('books', bookId)
+  if (!book) throw new Error('That book is not on the shelf.')
+  if (book.author === trimmed) return
+  await store.patch('books', bookId, { author: trimmed })
+}
+
 export async function saveAccessCode(code: string) {
   const trimmed = code.trim()
   if (!trimmed) throw new Error('Enter the new access code.')

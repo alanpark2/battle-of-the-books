@@ -19,7 +19,7 @@ import {
   type Firestore,
 } from 'firebase/firestore'
 import { DEMO_QUESTIONS, DEMO_ROSTERS, DEMO_TEAMS } from './demoData.ts'
-import { BOOKS } from './books.ts'
+import { BOOKS, bookCreatePayload } from './books.ts'
 import { SEED_VERSION } from './constants.ts'
 import { defaultSession } from './phase.ts'
 import type {
@@ -330,19 +330,31 @@ async function repairLockedShapes(db: Firestore, uid: string) {
   }
 }
 
+async function ensureMissingBooks(db: Firestore) {
+  for (const book of BOOKS) {
+    const ref = doc(db, 'books', book.id)
+    const snap = await getDoc(ref)
+    if (!snap.exists()) await setDoc(ref, bookCreatePayload(book))
+  }
+}
+
 async function ensureFirebaseSeed(db: Firestore) {
   const uid = firebaseApp ? getAuth(firebaseApp).currentUser?.uid : null
-  if (!uid) return
-  await repairLockedShapes(db, uid)
+  if (!uid) throw new Error('Sign in again, then reopen the teacher board.')
+  await ensureMissingBooks(db)
+  try {
+    await repairLockedShapes(db, uid)
+    await seedDemoContent(db, uid)
+  } catch {
+    // Sample questions and demo teams are optional. The shelf is already saved.
+  }
+}
+
+async function seedDemoContent(db: Firestore, uid: string) {
   const metaRef = doc(db, 'meta', 'seed')
   const metaSnap = await getDoc(metaRef)
   const version = metaSnap.exists() ? Number((metaSnap.data() as MetaDoc).seedVersion || 0) : 0
   if (version >= SEED_VERSION) return
-  for (const book of BOOKS) {
-    const ref = doc(db, 'books', book.id)
-    const snap = await getDoc(ref)
-    if (!snap.exists()) await setDoc(ref, book)
-  }
   for (const item of DEMO_QUESTIONS) {
     const ref = doc(db, 'questions', item.id)
     const snap = await getDoc(ref)

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { isProgramOwner } from './lib/accessCode.js'
+import { shelfBooks } from './lib/shelf.js'
 import { decodeImagePayload, MAX_DATA_URL_CHARS } from './lib/bookImage.js'
 import { retitlePhaseState, retitleSecret } from './lib/bookTitleSync.js'
 import { getAuth, getBucket, getDb } from './lib/firebaseAdmin.js'
@@ -48,6 +49,27 @@ async function commitUpdates(db, writes) {
     }
   }
   if (count) await batch.commit()
+}
+
+async function ensureShelf(body) {
+  const parsed = shelfBooks(body.books)
+  if (parsed.error) return json(400, { error: parsed.error })
+  const db = getDb()
+  for (const book of parsed.books) {
+    const ref = db.collection('books').doc(book.id)
+    const snap = await ref.get()
+    if (snap.exists) continue
+    await ref.set({
+      id: book.id,
+      title: book.title,
+      author: book.author,
+      orderIndex: book.orderIndex,
+      claimedByUid: null,
+      claimedByName: null,
+      questionCount: 0,
+    })
+  }
+  return json(200, { ok: true })
 }
 
 async function setAccessCode(body) {
@@ -145,6 +167,7 @@ export async function handler(event) {
   const owner = await requireOwner(event)
   if (owner.error) return owner.error
   try {
+    if (body.action === 'ensureShelf') return await ensureShelf(body)
     if (body.action === 'accessCode') return await setAccessCode(body)
     if (body.action === 'renameBook') return await renameBook(body)
     if (body.action === 'bookImage') return await setBookImage(body)
