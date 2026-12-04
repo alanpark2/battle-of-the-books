@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { adultRosterEntry, compareAdultReaders } from '../../src/lib/adultApproval.ts'
 import { isProgramOwner } from './lib/accessCode.js'
 import { parseBookFacts } from './lib/bookFacts.js'
 import { shelfBooks } from './lib/shelf.js'
@@ -73,12 +74,11 @@ async function ensureShelf(body) {
   return json(200, { ok: true })
 }
 
-async function setAccessCode(body) {
-  const code = String(body.code || '').trim()
-  if (!code) return json(400, { error: 'Enter the new access code.' })
-  if (code.length > 80) return json(400, { error: 'Keep the access code under 80 characters.' })
-  await getDb().collection('adminConfig').doc('access').set({ code }, { merge: true })
-  return json(200, { ok: true })
+async function listAdults() {
+  const snap = await getDb().collection('approvedTeachers').get()
+  const adults = snap.docs.map((item) => adultRosterEntry(item.id, item.data()))
+  adults.sort(compareAdultReaders)
+  return json(200, { adults })
 }
 
 async function renameBook(body) {
@@ -182,7 +182,7 @@ export async function handler(event) {
   if (owner.error) return owner.error
   try {
     if (body.action === 'ensureShelf') return await ensureShelf(body)
-    if (body.action === 'accessCode') return await setAccessCode(body)
+    if (body.action === 'listAdults') return await listAdults()
     if (body.action === 'renameBook') return await renameBook(body)
     if (body.action === 'bookFacts') return await setBookFacts(body)
     if (body.action === 'bookImage') return await setBookImage(body)
@@ -191,7 +191,9 @@ export async function handler(event) {
     const statusCode = error?.statusCode === 400 ? 400 : 500
     const message = statusCode === 400
       ? error.message
-      : 'That setting did not save. Check the Firebase service account and, for covers, FIREBASE_STORAGE_BUCKET.'
+      : body.action === 'listAdults'
+        ? 'The adult reader list could not be loaded. Check the Firebase service account.'
+        : 'That setting did not save. Check the Firebase service account and, for covers, FIREBASE_STORAGE_BUCKET.'
     return json(statusCode, { error: message })
   }
 }

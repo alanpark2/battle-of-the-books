@@ -44,11 +44,12 @@ function Portal() {
   const shelf = useEnsureShelf(teacher?.id ?? null, auth.user?.email ?? null)
 
   if (!teacher || !auth.user) return null
+  const readerName = teacher.name
   const ordered = books.data.slice().sort((a, b) => a.orderIndex - b.orderIndex)
 
   async function claim(book: Book) {
     setError(null)
-    const ok = await store.claimBook(book.id, { uid: auth.user!.uid, name: auth.user!.name })
+    const ok = await store.claimBook(book.id, { uid: auth.user!.uid, name: readerName })
     if (!ok) {
       setError(`${book.title} was just claimed by someone else.`)
       return
@@ -118,7 +119,7 @@ function Portal() {
             Turn {teacher.smsOptIn ? 'off' : 'on'}
           </Button>
           <button className="mt-2 block text-xs underline-offset-4 hover:underline" onClick={() => void auth.signOutUser()}>
-            Sign out {auth.user.name}
+            Sign out {teacher.name}
           </button>
         </div>
       </div>

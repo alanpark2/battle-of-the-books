@@ -13,6 +13,7 @@ interface AuthValue {
   ready: boolean
   user: SessionUser | null
   teacher: Teacher | null
+  teacherLoaded: boolean
   configured: boolean
   signInGoogle: () => Promise<void>
   signInDemo: () => void
@@ -25,6 +26,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
   const [user, setUser] = useState<SessionUser | null>(null)
   const [teacher, setTeacher] = useState<Teacher | null>(null)
+  const [teacherLoaded, setTeacherLoaded] = useState(false)
+  const uid = user?.uid ?? null
+  const [seenUid, setSeenUid] = useState(uid)
+  if (uid !== seenUid) {
+    setSeenUid(uid)
+    setTeacher(null)
+    setTeacherLoaded(false)
+  }
 
   useEffect(() => {
     if (!firebaseConfigured || !firebaseApp) {
@@ -50,11 +59,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    if (!user) {
-      setTeacher(null)
-      return
-    }
-    return store.subscribeDoc<Teacher>('approvedTeachers', user.uid, setTeacher)
+    if (!user) return
+    return store.subscribeDoc<Teacher>('approvedTeachers', user.uid, (next) => {
+      setTeacher(next)
+      setTeacherLoaded(true)
+    })
   }, [user])
 
   const value = useMemo<AuthValue>(
@@ -62,6 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ready,
       user,
       teacher,
+      teacherLoaded,
       configured: firebaseConfigured,
       async signInGoogle() {
         if (!firebaseApp) return
@@ -77,16 +87,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         sessionStorage.setItem('botb-demo-user', JSON.stringify(demo))
         setUser(demo)
-        void store.save('approvedTeachers', {
-          id: demo.uid,
-          name: demo.name,
-          email: demo.email,
-          phone: '',
-          reminderDay: null,
-          smsOptIn: false,
-          optOutToken: crypto.randomUUID().replace(/-/g, ''),
-          claimedBookIds: [],
-        })
       },
       async signOutUser() {
         sessionStorage.removeItem('botb-demo-user')
@@ -94,7 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(null)
       },
     }),
-    [ready, teacher, user],
+    [ready, teacher, teacherLoaded, user],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

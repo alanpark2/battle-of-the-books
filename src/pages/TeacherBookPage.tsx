@@ -121,7 +121,7 @@ function Editor() {
           bookId: currentBook.id,
           bookTitle: currentBook.title,
           authorUid: user.uid,
-          authorName: user.name,
+          authorName: auth.teacher?.name || user.name,
           question: row.question.trim(),
           answer: row.answer.trim(),
           difficulty: row.difficulty,

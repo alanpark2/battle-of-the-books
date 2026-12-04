@@ -1,8 +1,11 @@
 import { getAuth } from 'firebase/auth'
+import { adultRosterEntry, compareAdultReaders, type AdultRosterEntry } from './adultApproval.ts'
 import { prepareCover } from './coverFile.ts'
 import { retitlePhaseState, retitleSecret } from './bookTitleSync.ts'
 import { firebaseApp, store } from './store.ts'
-import type { Book, Match, Question } from '../types.ts'
+import type { Book, Match, Question, Teacher } from '../types.ts'
+
+export type { AdultRosterEntry }
 
 export const SUPER_ADMIN_EMAIL = 'alan.park@besd.net'
 
@@ -27,8 +30,25 @@ async function postAdmin(body: Record<string, unknown>) {
     },
     body: JSON.stringify(body),
   })
-  const payload = (await response.json().catch(() => ({}))) as { error?: string }
+  const payload = (await response.json().catch(() => ({}))) as { error?: string; adults?: unknown }
   if (!response.ok) throw new Error(payload.error || 'That setting did not save.')
+  return payload
+}
+
+export async function listAdultReaders(): Promise<AdultRosterEntry[]> {
+  if (store.kind !== 'firebase') {
+    const teachers = await store.list<Teacher>('approvedTeachers')
+    return teachers.map((teacher) => adultRosterEntry(teacher.id, teacher)).sort(compareAdultReaders)
+  }
+  const payload = await postAdmin({ action: 'listAdults' })
+  if (!Array.isArray(payload.adults)) throw new Error('The adult reader list could not be loaded.')
+  return payload.adults
+    .map((item, index) => {
+      const record = item && typeof item === 'object' ? (item as Record<string, unknown>) : {}
+      const id = typeof record.id === 'string' && record.id ? record.id : String(index)
+      return adultRosterEntry(id, record)
+    })
+    .sort(compareAdultReaders)
 }
 
 export async function ensureBookShelf(books: Book[]) {
@@ -65,16 +85,6 @@ export async function saveBookAuthor(bookId: string, author: string) {
   if (!book) throw new Error('That book is not on the shelf.')
   if (book.author === trimmed) return
   await store.patch('books', bookId, { author: trimmed })
-}
-
-export async function saveAccessCode(code: string) {
-  const trimmed = code.trim()
-  if (!trimmed) throw new Error('Enter the new access code.')
-  if (trimmed.length > 80) throw new Error('Keep the access code under 80 characters.')
-  if (store.kind !== 'firebase') {
-    throw new Error('The practice portal has no access code. This change applies once Firebase is connected.')
-  }
-  await postAdmin({ action: 'accessCode', code: trimmed })
 }
 
 async function renameBookLocally(bookId: string, previous: string, title: string) {

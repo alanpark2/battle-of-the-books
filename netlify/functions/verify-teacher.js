@@ -1,8 +1,7 @@
+import { randomBytes } from 'node:crypto'
+import { parseAdultApproval } from '../../src/lib/adultApproval.ts'
 import { getAuth, getDb } from './lib/firebaseAdmin.js'
 import { describeFirebaseSetupFailure } from './lib/serviceAccount.js'
-import { resolveTeacherAccessCode } from './lib/accessCode.js'
-import { keysMatch } from './lib/secretKey.js'
-import { randomBytes } from 'node:crypto'
 
 function json(statusCode, body) {
   return {
@@ -15,50 +14,58 @@ function json(statusCode, body) {
   }
 }
 
+function setupError(error) {
+  return json(500, {
+    error: describeFirebaseSetupFailure(error, process.env.FIREBASE_SERVICE_ACCOUNT),
+  })
+}
+
+function isSetupFailure(error) {
+  const message = String(error?.message || '')
+  return /FIREBASE_|service account|private key|PEM|Unexpected token/i.test(message)
+}
+
 export async function handler(event) {
   if (event.httpMethod !== 'POST') return json(405, { error: 'Use POST.' })
-  let expected = ''
-  try {
-    const snap = await getDb().collection('adminConfig').doc('access').get()
-    expected = resolveTeacherAccessCode({
-      documentExists: snap.exists,
-      storedCode: snap.exists ? snap.get('code') : undefined,
-      envCode: process.env.TEACHER_ACCESS_CODE,
-    })
-  } catch (error) {
-    return json(500, {
-      error: describeFirebaseSetupFailure(error, process.env.FIREBASE_SERVICE_ACCOUNT),
-    })
-  }
-  if (!expected) {
-    return json(500, {
-      error: 'TEACHER_ACCESS_CODE is empty on Netlify. Set it for Functions and Production, then redeploy.',
-    })
-  }
 
-  const header = event.headers.authorization || event.headers.Authorization || ''
-  const idToken = header.startsWith('Bearer ') ? header.slice(7).trim() : ''
-  if (!idToken) return json(401, { error: 'Sign in again, then enter the access code.' })
-
-  let accessCode = ''
+  let body
   try {
-    accessCode = String(JSON.parse(event.body || '{}').accessCode || '')
+    body = JSON.parse(event.body || '{}')
   } catch {
-    return json(400, { error: 'The access code was missing.' })
+    return json(400, { error: 'The confirmation could not be read.' })
   }
-  if (!keysMatch(accessCode, expected)) return json(403, { error: 'That access code does not match.' })
+
+  const header = event.headers?.authorization || event.headers?.Authorization || ''
+  const idToken = header.startsWith('Bearer ') ? header.slice(7).trim() : ''
+  if (!idToken) return json(401, { error: 'Sign in again, then submit the form.' })
+
+  let decoded
+  try {
+    decoded = await getAuth().verifyIdToken(idToken)
+  } catch (error) {
+    if (isSetupFailure(error)) return setupError(error)
+    return json(401, { error: 'The sign-in could not be verified.' })
+  }
+
+  if (decoded.firebase?.sign_in_provider !== 'google.com') {
+    return json(403, { error: 'Use Google sign-in for an adult reader account.' })
+  }
 
   try {
-    const decoded = await getAuth().verifyIdToken(idToken)
-    if (decoded.firebase?.sign_in_provider !== 'google.com') {
-      return json(403, { error: 'Use Google sign-in for an adult reader account.' })
-    }
     const ref = getDb().collection('approvedTeachers').doc(decoded.uid)
     const existing = await ref.get()
-    if (!existing.exists) {
-      await ref.set({
-        name: decoded.name || 'Adult reader',
-        email: decoded.email || '',
+    if (existing.exists) return json(200, { ok: true })
+
+    const approval = parseAdultApproval(body)
+    if ('error' in approval) return json(400, { error: approval.error })
+
+    try {
+      await ref.create({
+        name: approval.name,
+        email: typeof decoded.email === 'string' ? decoded.email.trim() : '',
+        role: approval.role,
+        pledgeAccepted: true,
+        pledgeAcceptedAt: Date.now(),
         phone: '',
         reminderDay: null,
         smsOptIn: false,
@@ -66,9 +73,15 @@ export async function handler(event) {
         claimedBookIds: [],
         lastSmsSentDate: null,
       })
+    } catch (error) {
+      const code = error?.code
+      if (code === 6 || code === 'already-exists' || code === 'ALREADY_EXISTS') {
+        return json(200, { ok: true })
+      }
+      throw error
     }
     return json(200, { ok: true })
-  } catch {
-    return json(401, { error: 'The sign-in could not be verified.' })
+  } catch (error) {
+    return setupError(error)
   }
 }

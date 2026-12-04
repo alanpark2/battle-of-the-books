@@ -7,6 +7,7 @@ export type MatchKind = 'standard' | 'grand-final' | 'bracket-reset' | 'champion
 export type Minigame = 'relay' | 'boss' | 'sabotage'
 export type SabotageType = 'blizzard' | 'scramble' | 'heist'
 export type Weekday = 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday'
+export type AdultRole = 'teacher' | 'parent'
 export type Slot = 'A' | 'B'
 
 export interface Book {
@@ -31,6 +32,9 @@ export interface Teacher {
   smsOptIn: boolean
   optOutToken: string
   claimedBookIds: string[]
+  role?: AdultRole | null
+  pledgeAccepted?: boolean
+  pledgeAcceptedAt?: number | null
 }
 
 export interface Question {
