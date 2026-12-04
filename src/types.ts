@@ -18,6 +18,8 @@ export interface Book {
   claimedByName: string | null
   questionCount: number
   imageUrl?: string | null
+  pages?: number | null
+  genre?: string | null
 }
 
 export interface Teacher {

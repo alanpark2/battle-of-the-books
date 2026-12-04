@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { BookCover } from '../components/BookCover.tsx'
+import { bookDetailsLine } from '../lib/books.ts'
 import { TeacherGate } from '../components/TeacherGate.tsx'
 import { useAuth } from '../lib/auth.tsx'
 import { QUESTION_GOAL } from '../lib/constants.ts'
@@ -103,7 +104,7 @@ function Portal() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm uppercase tracking-[0.18em] text-teal">22-book claiming board</p>
+          <p className="text-sm uppercase tracking-[0.18em] text-teal">Adult reader sign-up</p>
           <h1 className="font-display text-5xl">Which book are you reading?</h1>
         </div>
         <div className="rounded-2xl border border-ink/10 bg-white px-4 py-3 text-sm">
@@ -133,6 +134,7 @@ function Portal() {
           const mineCount = book.questionCount
           const claimed = Boolean(book.claimedByUid)
           const mineBook = book.claimedByUid === teacher.id
+          const details = bookDetailsLine(book)
           return (
             <article key={book.id} className="flex h-full flex-col rounded-3xl border border-ink/10 bg-white p-4">
               <div className="flex items-start gap-3">
@@ -140,6 +142,7 @@ function Portal() {
                 <div className="min-w-0">
                   <p className="text-xs uppercase tracking-[0.16em] text-ink/50">{book.author}</p>
                   <h2 className="mt-1 font-display text-2xl leading-tight">{book.title}</h2>
+                  {details ? <p className="mt-1 text-sm text-ink/70">{details}</p> : null}
                 </div>
               </div>
               <p className="mt-2 text-sm text-ink/70">{claimed ? `Claimed by ${book.claimedByName}` : 'Unclaimed'}</p>

@@ -34,11 +34,11 @@ export function OptOutPage() {
       <h1 className="font-display text-5xl">Weekly texts</h1>
       {state === 'working' ? <p>Updating your reminder preference…</p> : null}
       {state === 'ok' ? (
-        <p className="text-lg">You’re unsubscribed. Weekly Battle of the Books texts will stop. You can turn them back on from the teacher portal anytime.</p>
+        <p className="text-lg">You’re unsubscribed. Weekly Battle of the Books texts will stop. You can turn them back on from the adult reader page anytime.</p>
       ) : null}
-      {state === 'missing' ? <p>That opt-out link doesn’t match a teacher. It may have been typed wrong.</p> : null}
+      {state === 'missing' ? <p>That opt-out link doesn’t match an adult reader. It may have been typed wrong.</p> : null}
       {state === 'error' ? <p className="text-coral">{detail}</p> : null}
-      <Link to="/teachers" className="inline-block text-sm underline-offset-4 hover:underline">Back to the teacher portal</Link>
+      <Link to="/teachers" className="inline-block text-sm underline-offset-4 hover:underline">Back to adult readers</Link>
     </div>
   )
 }

@@ -7,7 +7,8 @@ import { BookCover } from '../components/BookCover.tsx'
 import { TeacherGate } from '../components/TeacherGate.tsx'
 import { useAuth } from '../lib/auth.tsx'
 import { useQuery } from '../lib/hooks.ts'
-import { canOpenProgramSettings, saveAccessCode, saveBookAuthor, saveBookCover, saveBookTitle } from '../lib/programSettings.ts'
+import { readPageCount } from '../lib/books.ts'
+import { canOpenProgramSettings, saveAccessCode, saveBookAuthor, saveBookCover, saveBookFacts, saveBookTitle } from '../lib/programSettings.ts'
 import { firebaseConfigured } from '../lib/store.ts'
 import { useEnsureShelf } from '../lib/useEnsureShelf.ts'
 import type { Book } from '../types.ts'
@@ -35,7 +36,7 @@ function Settings() {
         <Link to="/teachers" className="text-sm underline-offset-4 hover:underline">All 22 books</Link>
         <h1 className="font-display text-4xl">Settings stay with the program owner</h1>
         <p className="text-ink/75">
-          This Google account can claim a book and write questions. The access code, titles, and covers are changed from the owner account.
+          This Google account can claim a book and write questions. The access code, titles, page counts, genres, and covers are changed from the owner account.
         </p>
       </div>
     )
@@ -63,16 +64,16 @@ function Settings() {
         <p className="mt-3 text-sm uppercase tracking-[0.18em] text-teal">Program owner</p>
         <h1 className="font-display text-5xl">Settings</h1>
         <p className="mt-3 max-w-2xl text-lg text-ink/75">
-          Change the teacher access code, the title of a book, or the cover that sits beside that title.
+          Change the adult reader access code, a book’s title, author, page count, genre, or cover.
         </p>
       </div>
 
       <section className="max-w-xl space-y-3 rounded-3xl border border-ink/10 bg-white p-4 sm:p-6">
-        <h2 className="font-display text-3xl">Teacher access code</h2>
+        <h2 className="font-display text-3xl">Adult reader access code</h2>
         {firebaseConfigured ? (
           <>
             <p className="text-sm text-ink/75">
-              A new teacher types this once after Google sign-in. The code is stored where the browser cannot read it. Teachers who are already approved stay approved.
+              A new adult reader types this once after Google sign-in. Teachers and parents use the same code. It is stored where the browser cannot read it. People who are already approved stay approved.
             </p>
             <div className="space-y-2">
               <Label htmlFor="new-access-code">New access code</Label>
@@ -89,7 +90,7 @@ function Settings() {
             </div>
             {codeState === 'idle' && !code.trim() ? <p className="text-sm text-ink/60">The current code stays hidden. Type a replacement to save it.</p> : null}
             {codeState === 'saving' ? <p role="status" className="text-sm text-ink/70">Saving code…</p> : null}
-            {codeState === 'saved' ? <p role="status" className="text-sm text-teal">The new code is in place. Share it with teachers who have not been approved yet.</p> : null}
+            {codeState === 'saved' ? <p role="status" className="text-sm text-teal">The new code is in place. Share it with adult readers who have not been approved yet.</p> : null}
             {codeState === 'error' && codeError ? <p role="alert" className="text-sm text-coral">{codeError}</p> : null}
             <Button className="h-11 w-full sm:w-auto" disabled={codeState === 'saving'} onClick={() => void saveCode()}>
               {codeState === 'saving' ? 'Saving code…' : 'Save access code'}
@@ -106,7 +107,7 @@ function Settings() {
         <div>
           <h2 className="font-display text-3xl">Titles and covers</h2>
           <p className="mt-2 max-w-2xl text-sm text-ink/75">
-            These 22 slots are this year’s list. Replace each title and author with the books you are using. A new title shows on the teacher board, in a live match, on the projector, on Chromebooks, and on the trivia form. Questions already filed under that slot keep the new name.
+            These 22 slots are this year’s list. Replace each title, author, page count, and genre with the books you are using. A new title shows on the adult reader board, in a live match, on the projector, on Chromebooks, and on the trivia form. Questions already filed under that slot keep the new name.
           </p>
         </div>
         {shelf.working ? <p role="status">Creating the 22 book slots…</p> : null}
@@ -127,6 +128,8 @@ function Settings() {
 function BookSettingsRow({ book }: { book: Book }) {
   const [title, setTitle] = useState(book.title)
   const [author, setAuthor] = useState(book.author)
+  const [pages, setPages] = useState(book.pages ? String(book.pages) : '')
+  const [genre, setGenre] = useState(book.genre ?? '')
   const [titleState, setTitleState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [titleError, setTitleError] = useState<string | null>(null)
   const [imageState, setImageState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
@@ -140,12 +143,22 @@ function BookSettingsRow({ book }: { book: Book }) {
     setAuthor(book.author)
   }, [book.author])
 
+  useEffect(() => {
+    setPages(book.pages ? String(book.pages) : '')
+  }, [book.pages])
+
+  useEffect(() => {
+    setGenre(book.genre ?? '')
+  }, [book.genre])
+
   async function saveDetails() {
     setTitleState('saving')
     setTitleError(null)
     try {
+      const pageCount = readPageCount(pages)
       await saveBookTitle(book.id, title)
       await saveBookAuthor(book.id, author)
+      await saveBookFacts(book.id, pageCount, genre)
       setTitleState('saved')
     } catch (reason) {
       setTitleError(reason instanceof Error ? reason.message : 'The book did not save.')
@@ -196,14 +209,37 @@ function BookSettingsRow({ book }: { book: Book }) {
               if (titleState !== 'idle') setTitleState('idle')
             }}
           />
+          <Label htmlFor={`pages-${book.id}`}>Pages</Label>
+          <Input
+            id={`pages-${book.id}`}
+            value={pages}
+            inputMode="numeric"
+            className="h-11"
+            placeholder="248"
+            onChange={(event) => {
+              setPages(event.target.value)
+              if (titleState !== 'idle') setTitleState('idle')
+            }}
+          />
+          <Label htmlFor={`genre-${book.id}`}>Genre</Label>
+          <Input
+            id={`genre-${book.id}`}
+            value={genre}
+            className="h-11"
+            placeholder="Fantasy"
+            onChange={(event) => {
+              setGenre(event.target.value)
+              if (titleState !== 'idle') setTitleState('idle')
+            }}
+          />
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button className="h-10 w-full sm:w-auto" disabled={titleState === 'saving'} onClick={() => void saveDetails()}>
-              {titleState === 'saving' ? 'Saving…' : 'Save title and author'}
+              {titleState === 'saving' ? 'Saving…' : 'Save book'}
             </Button>
           </div>
           {!title.trim() && titleState === 'idle' ? <p className="text-xs text-ink/60">A book needs a title before it can be saved.</p> : null}
           {titleState === 'saving' ? <p role="status" className="text-xs text-ink/70">Saving…</p> : null}
-          {titleState === 'saved' ? <p role="status" className="text-xs text-teal">Saved. The shelf and the question bank now use this title.</p> : null}
+          {titleState === 'saved' ? <p role="status" className="text-xs text-teal">Saved. The sign-up board now shows this title, page count, and genre.</p> : null}
           {titleState === 'error' && titleError ? <p role="alert" className="text-xs text-coral">{titleError}</p> : null}
           <div className="space-y-1">
             <Label htmlFor={`cover-${book.id}`}>Cover image</Label>

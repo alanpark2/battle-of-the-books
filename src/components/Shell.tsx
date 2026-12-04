@@ -6,7 +6,7 @@ import { firebaseConfigured } from '../lib/store.ts'
 const links = [
   ['/', 'Lobby'],
   ['/play', 'Join game'],
-  ['/teachers', 'Teachers'],
+  ['/teachers', 'Adult readers'],
   ['/test-submit', 'Test trivia'],
 ]
 

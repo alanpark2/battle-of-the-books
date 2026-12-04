@@ -94,7 +94,7 @@ export function HomePage() {
         {[
           [Users, 'Register a team', 'Two to ten readers split the twenty-two books.', '#register'],
           [Swords, 'Join the live game', 'Enter the four-letter room code on /play.', '/play'],
-          [BookOpen, 'Teacher portal', 'Claim a book and stock it with 20 questions.', '/teachers'],
+          [BookOpen, 'Adult readers', 'Teachers and parents claim a book and stock it with 20 questions.', '/teachers'],
           [FlaskConical, 'Test trivia', 'Library club dummy questions stay in demo mode.', '/test-submit'],
         ].map(([Icon, title, copy, href]) => (
           <Link key={String(title)} to={String(href)} className="rounded-3xl border border-ink/10 bg-white p-5 hover:border-ink/30">

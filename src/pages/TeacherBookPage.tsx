@@ -6,6 +6,7 @@ import { Progress } from '@/components/ui/progress'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { BookCover } from '../components/BookCover.tsx'
+import { bookDetailsLine } from '../lib/books.ts'
 import { TeacherGate } from '../components/TeacherGate.tsx'
 import { useAuth } from '../lib/auth.tsx'
 import { QUESTION_GOAL } from '../lib/constants.ts'
@@ -160,6 +161,7 @@ function Editor() {
         <div>
         <p className="text-sm text-ink/60">{book.data?.author}</p>
         <h1 className="font-display text-5xl">{book.data?.title ?? 'Loading book…'}</h1>
+        {book.data && bookDetailsLine(book.data) ? <p className="mt-1 text-sm text-ink/70">{bookDetailsLine(book.data)}</p> : null}
         <p className="mt-3 max-w-2xl text-lg">
           {count === 0
             ? `No questions saved yet. The goal is ${QUESTION_GOAL} — come back anytime.`

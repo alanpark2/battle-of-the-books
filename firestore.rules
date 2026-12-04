@@ -41,14 +41,16 @@ service cloud.firestore {
         && data.createdByUid is string && data.createdByUid.size() <= 128;
     }
     function bookShape(data) {
-      return data.keys().hasOnly(['id', 'title', 'author', 'orderIndex', 'claimedByUid', 'claimedByName', 'questionCount', 'imageUrl'])
+      return data.keys().hasOnly(['id', 'title', 'author', 'orderIndex', 'claimedByUid', 'claimedByName', 'questionCount', 'imageUrl', 'pages', 'genre'])
         && data.title is string && data.title.size() <= 120
         && data.author is string && data.author.size() <= 80
         && data.orderIndex is number
         && data.questionCount is number && data.questionCount >= 0 && data.questionCount <= 500
         && (data.claimedByUid == null || (data.claimedByUid is string && data.claimedByUid.size() <= 128))
         && (data.claimedByName == null || (data.claimedByName is string && data.claimedByName.size() <= 80))
-        && (!('imageUrl' in data) || data.imageUrl == null || (data.imageUrl is string && data.imageUrl.size() > 0 && data.imageUrl.size() <= 900000));
+        && (!('imageUrl' in data) || data.imageUrl == null || (data.imageUrl is string && data.imageUrl.size() > 0 && data.imageUrl.size() <= 900000))
+        && (!('pages' in data) || data.pages == null || (data.pages is int && data.pages >= 1 && data.pages <= 5000))
+        && (!('genre' in data) || data.genre == null || (data.genre is string && data.genre.size() >= 1 && data.genre.size() <= 40));
     }
     function questionShape(data) {
       return data.keys().hasOnly([
@@ -129,7 +131,9 @@ service cloud.firestore {
         && request.resource.data.get('id', id) == resource.data.get('id', id)
         && request.resource.data.title == resource.data.title
         && request.resource.data.orderIndex == resource.data.orderIndex
-        && request.resource.data.get('imageUrl', null) == resource.data.get('imageUrl', null);
+        && request.resource.data.get('imageUrl', null) == resource.data.get('imageUrl', null)
+        && request.resource.data.get('pages', null) == resource.data.get('pages', null)
+        && request.resource.data.get('genre', null) == resource.data.get('genre', null);
       allow delete: if isTeacher();
     }
 

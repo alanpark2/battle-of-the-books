@@ -40,6 +40,23 @@ export function bookById(id: string): Book | undefined {
   return BOOKS.find((book) => book.id === id)
 }
 
+export function bookDetailsLine(book: { pages?: number | null; genre?: string | null }) {
+  const parts: string[] = []
+  if (typeof book.pages === 'number' && book.pages > 0) parts.push(`${book.pages.toLocaleString('en-US')} pages`)
+  const genre = book.genre?.trim()
+  if (genre) parts.push(genre)
+  return parts.join(' · ')
+}
+
+export function readPageCount(value: string): number | null {
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  if (!/^\d+$/.test(trimmed)) throw new Error('Enter the page count as a whole number from 1 to 5,000.')
+  const pages = Number(trimmed)
+  if (pages < 1 || pages > 5000) throw new Error('Enter the page count as a whole number from 1 to 5,000.')
+  return pages
+}
+
 /** Fields written when a slot is first created. A null cover is left off so older security rules still accept the document. */
 export function bookCreatePayload(book: Book) {
   const payload: Omit<Book, 'imageUrl'> & { imageUrl?: string } = {

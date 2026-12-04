@@ -44,6 +44,19 @@ export async function ensureBookShelf(books: Book[]) {
   })
 }
 
+export async function saveBookFacts(bookId: string, pages: number | null, genre: string) {
+  const trimmed = genre.trim()
+  if (trimmed.length > 40) throw new Error('Keep the genre under 40 characters.')
+  const book = await store.getDoc<Book>('books', bookId)
+  if (!book) throw new Error('That book is not on the shelf.')
+  if ((book.pages ?? null) === pages && (book.genre ?? '') === trimmed) return
+  if (store.kind === 'firebase') {
+    await postAdmin({ action: 'bookFacts', bookId, pages, genre: trimmed })
+    return
+  }
+  await store.patch('books', bookId, { pages, genre: trimmed || null })
+}
+
 export async function saveBookAuthor(bookId: string, author: string) {
   const trimmed = author.trim()
   if (!trimmed) throw new Error('Type an author before saving.')

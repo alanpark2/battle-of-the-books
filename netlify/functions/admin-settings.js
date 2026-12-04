@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { isProgramOwner } from './lib/accessCode.js'
+import { parseBookFacts } from './lib/bookFacts.js'
 import { shelfBooks } from './lib/shelf.js'
 import { decodeImagePayload, MAX_DATA_URL_CHARS } from './lib/bookImage.js'
 import { retitlePhaseState, retitleSecret } from './lib/bookTitleSync.js'
@@ -142,6 +143,19 @@ async function uploadCover(bookId, image) {
   return dataUrl
 }
 
+async function setBookFacts(body) {
+  const bookId = String(body.bookId || '')
+  if (!BOOK_ID.test(bookId)) return json(400, { error: 'That book is not on the shelf.' })
+  const facts = parseBookFacts(body.pages, body.genre)
+  if (facts.error) return json(400, { error: facts.error })
+  const db = getDb()
+  const bookRef = db.collection('books').doc(bookId)
+  const bookSnap = await bookRef.get()
+  if (!bookSnap.exists) return json(404, { error: 'That book is not on the shelf.' })
+  await bookRef.update({ pages: facts.pages, genre: facts.genre })
+  return json(200, { ok: true })
+}
+
 async function setBookImage(body) {
   const bookId = String(body.bookId || '')
   if (!BOOK_ID.test(bookId)) return json(400, { error: 'That book is not on the shelf.' })
@@ -170,6 +184,7 @@ export async function handler(event) {
     if (body.action === 'ensureShelf') return await ensureShelf(body)
     if (body.action === 'accessCode') return await setAccessCode(body)
     if (body.action === 'renameBook') return await renameBook(body)
+    if (body.action === 'bookFacts') return await setBookFacts(body)
     if (body.action === 'bookImage') return await setBookImage(body)
     return json(400, { error: 'That setting is not available.' })
   } catch (error) {

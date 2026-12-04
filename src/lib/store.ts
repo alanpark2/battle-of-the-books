@@ -340,7 +340,7 @@ async function ensureMissingBooks(db: Firestore) {
 
 async function ensureFirebaseSeed(db: Firestore) {
   const uid = firebaseApp ? getAuth(firebaseApp).currentUser?.uid : null
-  if (!uid) throw new Error('Sign in again, then reopen the teacher board.')
+  if (!uid) throw new Error('Sign in again, then reopen the adult reader board.')
   await ensureMissingBooks(db)
   try {
     await repairLockedShapes(db, uid)

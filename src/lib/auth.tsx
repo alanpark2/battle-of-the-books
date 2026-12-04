@@ -40,7 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         googleUser
           ? {
               uid: googleUser.uid,
-              name: googleUser.displayName || googleUser.email || 'Teacher',
+              name: googleUser.displayName || googleUser.email || 'Adult reader',
               email: googleUser.email || '',
             }
           : null,
@@ -72,7 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInDemo() {
         const demo = {
           uid: 'demo-teacher',
-          name: 'Demo Teacher',
+          name: 'Practice reader',
           email: 'demo.teacher@books.school',
         }
         sessionStorage.setItem('botb-demo-user', JSON.stringify(demo))

@@ -51,13 +51,13 @@ export async function handler(event) {
   try {
     const decoded = await getAuth().verifyIdToken(idToken)
     if (decoded.firebase?.sign_in_provider !== 'google.com') {
-      return json(403, { error: 'Use Google sign-in for a teacher account.' })
+      return json(403, { error: 'Use Google sign-in for an adult reader account.' })
     }
     const ref = getDb().collection('approvedTeachers').doc(decoded.uid)
     const existing = await ref.get()
     if (!existing.exists) {
       await ref.set({
-        name: decoded.name || 'Teacher',
+        name: decoded.name || 'Adult reader',
         email: decoded.email || '',
         phone: '',
         reminderDay: null,
