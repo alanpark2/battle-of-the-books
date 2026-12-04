@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { BookCover } from '../components/BookCover.tsx'
-import { bookDetailsLine } from '../lib/books.ts'
+import { bookDetailsLine, bookReaders, readerHasBook } from '../lib/books.ts'
 import { TeacherGate } from '../components/TeacherGate.tsx'
 import { useAuth } from '../lib/auth.tsx'
 import { QUESTION_GOAL } from '../lib/constants.ts'
@@ -49,9 +49,15 @@ function Portal() {
 
   async function claim(book: Book) {
     setError(null)
-    const ok = await store.claimBook(book.id, { uid: auth.user!.uid, name: readerName })
+    let ok = false
+    try {
+      ok = await store.claimBook(book.id, { uid: auth.user!.uid, name: readerName })
+    } catch {
+      setError(`Could not sign you up for ${book.title}. Try again.`)
+      return
+    }
     if (!ok) {
-      setError(`${book.title} was just claimed by someone else.`)
+      setError(`${book.title} is no longer on the shelf.`)
       return
     }
     setClaiming(book)
@@ -133,8 +139,8 @@ function Portal() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {ordered.map((book) => {
           const mineCount = book.questionCount
-          const claimed = Boolean(book.claimedByUid)
-          const mineBook = book.claimedByUid === teacher.id
+          const readers = bookReaders(book)
+          const mineBook = readerHasBook(book, teacher.id)
           const details = bookDetailsLine(book)
           return (
             <article key={book.id} className="flex h-full flex-col rounded-3xl border border-ink/10 bg-white p-4">
@@ -146,17 +152,24 @@ function Portal() {
                   {details ? <p className="mt-1 text-sm text-ink/70">{details}</p> : null}
                 </div>
               </div>
-              <p className="mt-2 text-sm text-ink/70">{claimed ? `Claimed by ${book.claimedByName}` : 'Unclaimed'}</p>
               <div className="mt-3">
                 <Progress value={Math.min(100, (mineCount / QUESTION_GOAL) * 100)} className="h-2" />
                 <p className="mt-1 text-xs">{mineCount} / {QUESTION_GOAL} questions</p>
               </div>
-              <div className="mt-auto pt-4">
+              <div className="mt-auto space-y-3 pt-4">
+                {readers.length > 0 ? (
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">Reading this book</p>
+                    <ul className="mt-1 text-sm text-ink/75">
+                      {readers.map((reader) => <li key={reader.uid}>{reader.name}</li>)}
+                    </ul>
+                  </div>
+                ) : null}
                 {mineBook ? (
                   <Button asChild className="h-10"><Link to={`/teachers/book/${book.id}`}>Enter questions</Link></Button>
                 ) : (
-                  <Button className="h-10" variant="outline" disabled={claimed} onClick={() => void claim(book)}>
-                    {claimed ? 'Already claimed' : 'Sign up for this book'}
+                  <Button className="h-10" variant="outline" onClick={() => void claim(book)}>
+                    Sign up for this book
                   </Button>
                 )}
               </div>

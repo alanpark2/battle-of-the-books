@@ -40,6 +40,49 @@ export function bookById(id: string): Book | undefined {
   return BOOKS.find((book) => book.id === id)
 }
 
+export interface BookReader {
+  uid: string
+  name: string
+}
+
+type ClaimSource = {
+  claimedByUid?: string | null
+  claimedByName?: string | null
+  readers?: Record<string, string> | null
+}
+
+/** Everyone signed up for a book, earliest claim first. Older books only stored the first reader. */
+export function bookReaders(book: ClaimSource): BookReader[] {
+  const stored = book.readers ?? {}
+  const readers: BookReader[] = []
+  const seen = new Set<string>()
+  function add(uid: string | null | undefined, name: unknown) {
+    if (!uid || seen.has(uid) || typeof name !== 'string' || !name.trim()) return
+    seen.add(uid)
+    readers.push({ uid, name: name.trim() })
+  }
+  add(book.claimedByUid, book.claimedByName)
+  for (const [uid, name] of Object.entries(stored)) add(uid, name)
+  return readers
+}
+
+export function readerHasBook(book: ClaimSource, uid: string) {
+  return bookReaders(book).some((reader) => reader.uid === uid)
+}
+
+/** Fields to write when another adult signs up. The first reader also fills claimedByUid. */
+export function claimUpdate(book: ClaimSource, teacher: { uid: string; name: string }) {
+  const name = teacher.name.trim()
+  const readers = { ...(book.readers ?? {}) }
+  readers[teacher.uid] = name
+  const fields: { readers: Record<string, string>; claimedByUid?: string; claimedByName?: string } = { readers }
+  if (!book.claimedByUid) {
+    fields.claimedByUid = teacher.uid
+    fields.claimedByName = name
+  }
+  return fields
+}
+
 export function bookDetailsLine(book: { pages?: number | null; genre?: string | null }) {
   const parts: string[] = []
   if (typeof book.pages === 'number' && book.pages > 0) parts.push(`${book.pages.toLocaleString('en-US')} pages`)

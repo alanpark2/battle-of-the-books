@@ -41,16 +41,40 @@ service cloud.firestore {
         && data.createdByUid is string && data.createdByUid.size() <= 128;
     }
     function bookShape(data) {
-      return data.keys().hasOnly(['id', 'title', 'author', 'orderIndex', 'claimedByUid', 'claimedByName', 'questionCount', 'imageUrl', 'pages', 'genre'])
+      return data.keys().hasOnly(['id', 'title', 'author', 'orderIndex', 'claimedByUid', 'claimedByName', 'readers', 'questionCount', 'imageUrl', 'pages', 'genre'])
         && data.title is string && data.title.size() <= 120
         && data.author is string && data.author.size() <= 80
         && data.orderIndex is number
         && data.questionCount is number && data.questionCount >= 0 && data.questionCount <= 500
         && (data.claimedByUid == null || (data.claimedByUid is string && data.claimedByUid.size() <= 128))
         && (data.claimedByName == null || (data.claimedByName is string && data.claimedByName.size() <= 80))
+        && (!('readers' in data) || (data.readers is map && data.readers.size() <= 24))
         && (!('imageUrl' in data) || data.imageUrl == null || (data.imageUrl is string && data.imageUrl.size() > 0 && data.imageUrl.size() <= 900000))
         && (!('pages' in data) || data.pages == null || (data.pages is int && data.pages >= 1 && data.pages <= 5000))
         && (!('genre' in data) || data.genre == null || (data.genre is string && data.genre.size() >= 1 && data.genre.size() <= 40));
+    }
+    function readersChangeOk() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return !changed.hasAny(['readers']) || (
+        request.resource.data.keys().hasAll(['readers'])
+        && request.resource.data.readers is map
+        && request.resource.data.readers.size() <= 24
+        && request.resource.data.readers.diff(resource.data.get('readers', {})).removedKeys().size() == 0
+        && request.resource.data.readers.diff(resource.data.get('readers', {})).affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.readers[request.auth.uid] is string
+        && request.resource.data.readers[request.auth.uid].size() >= 1
+        && request.resource.data.readers[request.auth.uid].size() <= 80
+      );
+    }
+    function firstClaimOk() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return !(changed.hasAny(['claimedByUid']) || changed.hasAny(['claimedByName']))
+        || (
+          resource.data.claimedByUid == null
+          && resource.data.claimedByName == null
+          && request.resource.data.claimedByUid == request.auth.uid
+          && request.resource.data.claimedByName == request.resource.data.readers[request.auth.uid]
+        );
     }
     function questionShape(data) {
       return data.keys().hasOnly([
@@ -125,9 +149,12 @@ service cloud.firestore {
       allow create: if isTeacher()
         && bookShape(request.resource.data)
         && request.resource.data.claimedByUid == null
-        && request.resource.data.get('imageUrl', null) == null;
+        && request.resource.data.get('imageUrl', null) == null
+        && (!('readers' in request.resource.data) || request.resource.data.readers.size() == 0);
       allow update: if isTeacher()
         && bookShape(request.resource.data)
+        && readersChangeOk()
+        && firstClaimOk()
         && request.resource.data.get('id', id) == resource.data.get('id', id)
         && request.resource.data.title == resource.data.title
         && request.resource.data.orderIndex == resource.data.orderIndex

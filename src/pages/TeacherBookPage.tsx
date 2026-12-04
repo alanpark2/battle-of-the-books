@@ -66,18 +66,21 @@ function Editor() {
   const count = live.length
 
   useEffect(() => {
-    if (questions.loading || rows) return
-    const seeded = live
+    if (questions.loading || rows || !auth.user) return
+    const own = live.filter((question) => question.authorUid === auth.user?.uid)
+    const seeded = own
       .slice()
       .sort((a, b) => a.createdAt - b.createdAt)
       .map(fromQuestion)
-    while (seeded.length < 20) seeded.push(blankRow())
+    const blanks = Math.max(0, QUESTION_GOAL - live.length)
+    while (seeded.length < own.length + blanks) seeded.push(blankRow())
+    if (seeded.length === 0) seeded.push(blankRow())
     seeded.forEach((row) => {
       hashes.current[row.key] = hash(row)
     })
     rowsRef.current = seeded
     setRows(seeded)
-  }, [questions.loading, rows, live])
+  }, [questions.loading, rows, live, auth.user])
 
   function hash(row: Row) {
     return `${row.question.trim()}|${row.answer.trim()}|${row.difficulty}`

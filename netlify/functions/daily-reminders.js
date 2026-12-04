@@ -15,16 +15,24 @@ function json(statusCode, body) {
   }
 }
 
+function reminderBook(doc) {
+  const book = doc.data()
+  return {
+    id: doc.id,
+    title: book.title || 'your book',
+    questionCount: Number(book.questionCount || 0),
+  }
+}
+
 async function booksForTeacher(db, teacherId) {
-  const snap = await db.collection('books').where('claimedByUid', '==', teacherId).get()
-  return snap.docs.map((doc) => {
-    const book = doc.data()
-    return {
-      id: doc.id,
-      title: book.title || 'your book',
-      questionCount: Number(book.questionCount || 0),
-    }
-  })
+  const snap = await db.collection('books').get()
+  return snap.docs
+    .filter((doc) => {
+      const book = doc.data()
+      const readers = book.readers && typeof book.readers === 'object' ? book.readers : {}
+      return book.claimedByUid === teacherId || Boolean(readers[teacherId])
+    })
+    .map(reminderBook)
 }
 
 export async function handler(event) {

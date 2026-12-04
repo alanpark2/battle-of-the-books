@@ -9,6 +9,7 @@ import { BracketBoard } from '../components/BracketBoard.tsx'
 import { TeacherGate } from '../components/TeacherGate.tsx'
 import { useMatchDirector } from '../game/useMatchDirector.ts'
 import { generateDoubleElim } from '../lib/bracket.ts'
+import { bookReaders } from '../lib/books.ts'
 import { emptyPhase } from '../lib/phase.ts'
 import { makeRoomCode } from '../lib/pick.ts'
 import { firebaseConfigured, store } from '../lib/store.ts'
@@ -419,6 +420,11 @@ function Judgment({
   )
 }
 
+function readerLine(book: Book) {
+  const readers = bookReaders(book)
+  return readers.length ? `Reading: ${readers.map((reader) => reader.name).join(', ')}` : 'Unclaimed'
+}
+
 function BookEditor({ book }: { book: Book }) {
   const [author, setAuthor] = useState(book.author)
   useEffect(() => {
@@ -431,7 +437,7 @@ function BookEditor({ book }: { book: Book }) {
         <h3 className="font-display text-2xl leading-tight">{book.title}</h3>
       </div>
       <Input value={author} onChange={(event) => setAuthor(event.target.value)} onBlur={() => void store.patch('books', book.id, { author })} className="mt-2 h-10" aria-label={`${book.title} author`} />
-      <p className="mt-2 text-xs text-ink/60">{book.claimedByName ? `Claimed by ${book.claimedByName}` : 'Unclaimed'} · {book.questionCount}/20</p>
+      <p className="mt-2 text-xs text-ink/60">{readerLine(book)} · {book.questionCount}/20</p>
     </div>
   )
 }

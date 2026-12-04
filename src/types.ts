@@ -17,6 +17,8 @@ export interface Book {
   orderIndex: number
   claimedByUid: string | null
   claimedByName: string | null
+  /** Other adults signed up for this book, keyed by their account id. The first reader may only be in claimedByUid. */
+  readers?: Record<string, string> | null
   questionCount: number
   imageUrl?: string | null
   pages?: number | null

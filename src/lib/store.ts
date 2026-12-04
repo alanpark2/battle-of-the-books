@@ -19,7 +19,7 @@ import {
   type Firestore,
 } from 'firebase/firestore'
 import { DEMO_QUESTIONS, DEMO_ROSTERS, DEMO_TEAMS } from './demoData.ts'
-import { BOOKS, bookCreatePayload } from './books.ts'
+import { BOOKS, bookCreatePayload, claimUpdate } from './books.ts'
 import { SEED_VERSION } from './constants.ts'
 import { defaultSession } from './phase.ts'
 import type {
@@ -227,9 +227,7 @@ function createLocalStore(): DataStore {
     async claimBook(bookId, teacher) {
       const book = memory.books[bookId] as Book | undefined
       if (!book) return false
-      if (book.claimedByUid && book.claimedByUid !== teacher.uid) return false
-      book.claimedByUid = teacher.uid
-      book.claimedByName = teacher.name
+      Object.assign(book, claimUpdate(book, teacher))
       persist()
       return true
     },
@@ -449,8 +447,7 @@ function createFirebaseStore(): DataStore {
         const bookSnap = await tx.get(bookRef)
         if (!bookSnap.exists()) return false
         const book = bookSnap.data() as Book
-        if (book.claimedByUid && book.claimedByUid !== teacher.uid) return false
-        tx.update(bookRef, { claimedByUid: teacher.uid, claimedByName: teacher.name })
+        tx.update(bookRef, claimUpdate(book, teacher))
         return true
       })
     },
