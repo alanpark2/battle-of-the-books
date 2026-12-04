@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
-import { Link, NavLink } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
+import { useAuth } from '../lib/auth.tsx'
+import { canOpenProgramSettings } from '../lib/programSettings.ts'
 import { firebaseConfigured } from '../lib/store.ts'
 
 const links = [
@@ -10,45 +12,60 @@ const links = [
 ]
 
 export function Shell({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation()
+  const auth = useAuth()
+  const adultPage = pathname === '/teachers' || pathname.startsWith('/teachers/')
+  const showMenu = !adultPage || (auth.ready && canOpenProgramSettings(auth.user?.email, firebaseConfigured))
+  const brand = (
+    <>
+      <img src="/crossed-swords.gif" alt="" width={638} height={321} className="h-16 w-auto shrink-0 sm:h-24" />
+      <span className="min-w-0">
+        <span className="block text-lg font-black leading-tight text-[#56007f] sm:text-2xl">Box Elder Middle School</span>
+        <span className="block text-xs font-bold leading-snug sm:text-sm">Empowering All Students to Succeed</span>
+        <span className="mt-0.5 block text-[11px] font-black uppercase tracking-[0.14em] text-[#56007f] sm:hidden">Battle of the Books</span>
+      </span>
+    </>
+  )
   return (
     <div className="min-h-screen bg-white text-ink">
       <header>
-        <div className="bg-[#56007f] text-white">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-end gap-x-4 gap-y-1 px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em] sm:text-sm">
-            <a className="hover:underline" href="https://www.bems.besd.net/">School site</a>
-            <Link className="hover:underline" to="/host">Host</Link>
-            <Link className="hover:underline" to="/display">Projector</Link>
+        {showMenu ? (
+          <div className="bg-[#56007f] text-white">
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-end gap-x-4 gap-y-1 px-4 py-2 text-xs font-semibold uppercase tracking-[0.08em] sm:text-sm">
+              <a className="hover:underline" href="https://www.bems.besd.net/">School site</a>
+              <Link className="hover:underline" to="/host">Host</Link>
+              <Link className="hover:underline" to="/display">Projector</Link>
+            </div>
           </div>
-        </div>
+        ) : null}
         <div className="border-b border-black/10 bg-white">
           <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:py-4">
-            <Link to="/" className="flex min-w-0 items-center gap-3">
-              <img src="/crossed-swords.gif" alt="" width={640} height={360} className="h-16 w-auto shrink-0 sm:h-24" />
-              <span className="min-w-0">
-                <span className="block text-lg font-black leading-tight text-[#56007f] sm:text-2xl">Box Elder Middle School</span>
-                <span className="block text-xs font-bold leading-snug sm:text-sm">Empowering All Students to Succeed</span>
-                <span className="mt-0.5 block text-[11px] font-black uppercase tracking-[0.14em] text-[#56007f] sm:hidden">Battle of the Books</span>
-              </span>
-            </Link>
+            {showMenu ? (
+              <Link to="/" className="flex min-w-0 items-center gap-3">{brand}</Link>
+            ) : (
+              <div className="flex min-w-0 items-center gap-3">{brand}</div>
+            )}
             <p className="ml-auto hidden shrink-0 text-sm font-black uppercase tracking-[0.16em] text-[#56007f] sm:block">Battle of the Books</p>
           </div>
         </div>
-        <nav className="bg-[#56007f] text-white">
-          <div className="mx-auto grid max-w-6xl grid-cols-2 text-sm font-bold uppercase tracking-[0.08em] sm:flex sm:gap-x-1 sm:px-2 sm:tracking-[0.12em]">
-            {links.map(([href, label]) => (
-              <NavLink
-                key={href}
-                to={href}
-                end={href === '/'}
-                className={({ isActive }) =>
-                  `px-2 py-3 hover:bg-white/10 sm:px-3 ${isActive ? 'underline decoration-2 underline-offset-8' : ''}`
-                }
-              >
-                {label}
-              </NavLink>
-            ))}
-          </div>
-        </nav>
+        {showMenu ? (
+          <nav className="bg-[#56007f] text-white">
+            <div className="mx-auto grid max-w-6xl grid-cols-2 text-sm font-bold uppercase tracking-[0.08em] sm:flex sm:gap-x-1 sm:px-2 sm:tracking-[0.12em]">
+              {links.map(([href, label]) => (
+                <NavLink
+                  key={href}
+                  to={href}
+                  end={href === '/'}
+                  className={({ isActive }) =>
+                    `px-2 py-3 hover:bg-white/10 sm:px-3 ${isActive ? 'underline decoration-2 underline-offset-8' : ''}`
+                  }
+                >
+                  {label}
+                </NavLink>
+              ))}
+            </div>
+          </nav>
+        ) : null}
       </header>
       <main className="mx-auto max-w-6xl px-4 py-8">{children}</main>
       <footer className="border-t border-black/10">

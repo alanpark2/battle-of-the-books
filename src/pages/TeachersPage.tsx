@@ -120,7 +120,8 @@ function Portal() {
               <Link to="/teachers/settings">Settings</Link>
             </Button>
           ) : null}
-          <p className="font-semibold">Weekly SMS reminders: {teacher.smsOptIn ? 'ON' : 'OFF'}</p>
+          <p className="font-semibold">Would you like to be reminded?</p>
+          <p className="mt-1">Weekly SMS reminders: {teacher.smsOptIn ? 'ON' : 'OFF'}</p>
           <Button className="mt-2" variant={teacher.smsOptIn ? 'default' : 'outline'} onClick={() => void toggleSms(!teacher.smsOptIn)}>
             Turn {teacher.smsOptIn ? 'off' : 'on'}
           </Button>

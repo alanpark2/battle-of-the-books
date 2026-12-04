@@ -70,16 +70,6 @@ export function HomePage() {
 
   return (
     <div className="space-y-12">
-      <section className="bleed -mt-8 bg-[#56007f] px-4 py-16 text-center text-white sm:py-20">
-        <p className="text-sm font-bold uppercase tracking-[0.22em]">Battle of the Books</p>
-        <h1 className="mx-auto mt-3 max-w-4xl font-display text-4xl uppercase leading-tight sm:text-6xl">
-          Welcome to Box Elder Middle School
-        </h1>
-        <p className="mx-auto mt-4 max-w-2xl text-lg text-white/90">
-          Twenty-two books. One bracket. Buzzers up. Eggspert buzzers in act one, Chromebooks in act two, and a wager that can swing the match.
-        </p>
-      </section>
-
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {[
           [Users, 'Register a team', 'Two to ten readers split the twenty-two books.', '#register'],
