@@ -9,7 +9,7 @@ import { BracketBoard } from '../components/BracketBoard.tsx'
 import { TeacherGate } from '../components/TeacherGate.tsx'
 import { useMatchDirector } from '../game/useMatchDirector.ts'
 import { generateDoubleElim } from '../lib/bracket.ts'
-import { bookReaders } from '../lib/books.ts'
+import { bookReaders, booksForMode } from '../lib/books.ts'
 import { emptyPhase } from '../lib/phase.ts'
 import { makeRoomCode } from '../lib/pick.ts'
 import { firebaseConfigured, store } from '../lib/store.ts'
@@ -40,13 +40,14 @@ function Console() {
   const matches = useQuery<Match>('matches', [{ field: 'mode', value: mode }])
   const teams = useQuery<Team>('teams', [{ field: 'mode', value: mode }])
   const books = useQuery<Book>('books', [])
+  const shelf = booksForMode(books.data, mode)
   const [bank, setBank] = useState<Question[]>([])
   const [bankNote, setBankNote] = useState<string | null>(null)
   const [actLength, setActLength] = useState<6 | 7 | 8>(7)
   const [error, setError] = useState<string | null>(null)
   const [rosters, setRosters] = useState<Record<string, string[]>>({})
   const active = matches.data.find((match) => match.id === session.data?.activeMatchId && match.status === 'active') ?? null
-  const director = useMatchDirector(active, bank, teams.data, matches.data, books.data)
+  const director = useMatchDirector(active, bank, teams.data, matches.data, shelf)
 
   useEffect(() => {
     let cancel = false
@@ -58,7 +59,7 @@ function Console() {
     }
   }, [teams.data])
 
-  const shelfKey = books.data.map((book) => `${book.id}:${book.title}`).join('|')
+  const shelfKey = shelf.map((book) => `${book.id}:${book.title}`).join('|')
   useEffect(() => {
     let cancel = false
     const load = async () => {
@@ -190,7 +191,7 @@ function Console() {
                   <p className="flex items-center gap-2 text-ink">
                     <BookCover
                       title={active.phaseState.question.bookTitle}
-                      imageUrl={coverForTitle(books.data, active.phaseState.question.bookTitle)}
+                      imageUrl={coverForTitle(shelf, active.phaseState.question.bookTitle)}
                       className="h-10 w-8"
                     />
                     <span>{active.phaseState.question.bookTitle}</span>
@@ -258,7 +259,7 @@ function Console() {
                       <>
                         <BookCover
                           title={active.phaseState.wager.bookTitle}
-                          imageUrl={coverForTitle(books.data, active.phaseState.wager.bookTitle)}
+                          imageUrl={coverForTitle(shelf, active.phaseState.wager.bookTitle)}
                           className="h-10 w-8"
                         />
                         <span>Book on screen: {active.phaseState.wager.bookTitle}. Teams lock a secret percent, then you reveal the question.</span>
@@ -331,7 +332,7 @@ function Console() {
             <BracketBoard matches={matches.data} teams={teams.data} />
           </TabsContent>
           <TabsContent value="books" className="grid gap-3 md:grid-cols-2">
-            {books.data.slice().sort((a, b) => a.orderIndex - b.orderIndex).map((book) => (
+            {shelf.slice().sort((a, b) => a.orderIndex - b.orderIndex).map((book) => (
               <BookEditor key={book.id} book={book} />
             ))}
           </TabsContent>
@@ -362,7 +363,7 @@ function Console() {
               Reset used flags
             </Button>
             <ul className="grid gap-2 md:grid-cols-2">
-              {books.data.slice().sort((a, b) => a.orderIndex - b.orderIndex).map((book) => {
+              {shelf.slice().sort((a, b) => a.orderIndex - b.orderIndex).map((book) => {
                 const count = bank.filter((question) => question.bookId === book.id).length
                 return (
                   <li key={book.id} className="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 text-sm">

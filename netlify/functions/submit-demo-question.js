@@ -64,7 +64,9 @@ export async function handler(event) {
     if (bookId !== 'general-trivia') {
       const bookSnap = await db.collection('books').doc(bookId).get()
       const liveTitle = bookSnap.exists ? String(bookSnap.get('title') || '').trim() : ''
-      if (liveTitle) bookTitle = liveTitle
+      const demoTitle = bookSnap.exists ? String(bookSnap.get('demoTitle') || '').trim() : ''
+      if (demoTitle) bookTitle = demoTitle
+      else if (liveTitle) bookTitle = liveTitle
     }
     const existing = await db.collection('questions').where('authorUid', '==', decoded.uid).limit(31).get()
     if (existing.size >= 30) return json(429, { error: 'This Chromebook has already added 30 demo questions.' })

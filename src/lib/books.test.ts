@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { BOOKS, bookCreatePayload, bookDetailsLine, bookReaders, claimUpdate, readPageCount, readerHasBook } from './books.ts'
+import {
+  BOOKS,
+  bookCreatePayload,
+  bookDetailsLine,
+  bookDisplayImage,
+  bookDisplayTitle,
+  bookReaders,
+  booksForMode,
+  claimUpdate,
+  readPageCount,
+  readerHasBook,
+} from './books.ts'
 
 describe('bookCreatePayload', () => {
   it('leaves a null cover off the new document', () => {
@@ -43,5 +54,22 @@ describe('bookCreatePayload', () => {
   it('keeps a cover that is already a real address', () => {
     const payload = bookCreatePayload({ ...BOOKS[1], imageUrl: 'https://example.com/cover.jpg' })
     expect(payload.imageUrl).toBe('https://example.com/cover.jpg')
+  })
+
+  it('keeps demo title and cover overlays off the live shelf', () => {
+    const book = {
+      ...BOOKS[0],
+      imageUrl: 'https://example.com/live.jpg',
+      demoTitle: 'Harry Potter and the Sorcerer\'s Stone',
+      demoImageUrl: 'https://example.com/demo.jpg',
+    }
+    expect(bookDisplayTitle(book, 'live')).toBe(BOOKS[0].title)
+    expect(bookDisplayTitle(book, 'demo')).toBe('Harry Potter and the Sorcerer\'s Stone')
+    expect(bookDisplayImage(book, 'live')).toBe('https://example.com/live.jpg')
+    expect(bookDisplayImage(book, 'demo')).toBe('https://example.com/demo.jpg')
+    const [demo] = booksForMode([book], 'demo')
+    expect(demo.title).toBe('Harry Potter and the Sorcerer\'s Stone')
+    expect(demo.imageUrl).toBe('https://example.com/demo.jpg')
+    expect(booksForMode([book], 'live')[0].title).toBe(BOOKS[0].title)
   })
 })

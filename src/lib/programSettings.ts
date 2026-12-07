@@ -3,7 +3,7 @@ import { adultRosterEntry, compareAdultReaders, type AdultRosterEntry } from './
 import { prepareCover } from './coverFile.ts'
 import { retitlePhaseState, retitleSecret } from './bookTitleSync.ts'
 import { firebaseApp, store } from './store.ts'
-import type { Book, Match, Question, Teacher } from '../types.ts'
+import type { Book, Match, Mode, Question, Teacher } from '../types.ts'
 
 export type { AdultRosterEntry }
 
@@ -87,23 +87,30 @@ export async function saveBookAuthor(bookId: string, author: string) {
   await store.patch('books', bookId, { author: trimmed })
 }
 
-async function renameBookLocally(bookId: string, previous: string, title: string) {
+async function retitleModeLocally(bookId: string, previous: string, title: string, mode: Mode) {
+  if (previous === title) return
   const questions = await store.list<Question>('questions', [{ field: 'bookId', value: bookId }])
   const now = Date.now()
-  await Promise.all(questions.map((question) => store.patch('questions', question.id, { bookTitle: title, updatedAt: now })))
-  if (previous !== title) {
-    const matches = await store.list<Match>('matches')
-    for (const match of matches) {
-      if (match.status !== 'active' && match.status !== 'pending') continue
-      const retitled = retitlePhaseState(match.phaseState, previous, title)
-      if (retitled.changed) await store.patch('matches', match.id, { phaseState: retitled.phase })
-      const secret = await store.readMatchSecret(match.id)
-      if (!secret) continue
-      const nextSecret = retitleSecret(secret, previous, title)
-      if (nextSecret.changed && nextSecret.secret) await store.writeMatchSecret(match.id, nextSecret.secret)
-    }
+  await Promise.all(
+    questions
+      .filter((question) => question.mode === mode)
+      .map((question) => {
+        const fields: Partial<Question> = { bookTitle: title, updatedAt: now }
+        if (question.answer.trim() === previous) fields.answer = title
+        return store.patch('questions', question.id, fields)
+      }),
+  )
+  const matches = await store.list<Match>('matches')
+  for (const match of matches) {
+    if (match.mode !== mode) continue
+    if (match.status !== 'active' && match.status !== 'pending') continue
+    const retitled = retitlePhaseState(match.phaseState, previous, title)
+    if (retitled.changed) await store.patch('matches', match.id, { phaseState: retitled.phase })
+    const secret = await store.readMatchSecret(match.id)
+    if (!secret) continue
+    const nextSecret = retitleSecret(secret, previous, title)
+    if (nextSecret.changed && nextSecret.secret) await store.writeMatchSecret(match.id, nextSecret.secret)
   }
-  await store.patch('books', bookId, { title })
 }
 
 export async function saveBookTitle(bookId: string, title: string) {
@@ -117,7 +124,25 @@ export async function saveBookTitle(bookId: string, title: string) {
     await postAdmin({ action: 'renameBook', bookId, title: trimmed })
     return
   }
-  await renameBookLocally(bookId, book.title, trimmed)
+  await retitleModeLocally(bookId, book.title, trimmed, 'live')
+  await store.patch('books', bookId, { title: trimmed })
+}
+
+export async function saveDemoBookTitle(bookId: string, title: string) {
+  const trimmed = title.trim()
+  if (trimmed.length > 120) throw new Error('Keep the title under 120 characters.')
+  const book = await store.getDoc<Book>('books', bookId)
+  if (!book) throw new Error('That book is not on the shelf.')
+  const previous = book.demoTitle?.trim() || book.title
+  const nextStored = trimmed && trimmed !== book.title ? trimmed : null
+  const nextShown = nextStored || book.title
+  if ((book.demoTitle ?? null) === nextStored) return
+  if (store.kind === 'firebase') {
+    await postAdmin({ action: 'renameDemoBook', bookId, title: trimmed })
+    return
+  }
+  await retitleModeLocally(bookId, previous, nextShown, 'demo')
+  await store.patch('books', bookId, { demoTitle: nextStored })
 }
 
 export async function saveBookCover(bookId: string, file: File) {
@@ -134,4 +159,20 @@ export async function saveBookCover(bookId: string, file: File) {
     return
   }
   await store.patch('books', bookId, { imageUrl: prepared.dataUrl })
+}
+
+export async function saveDemoBookCover(bookId: string, file: File) {
+  const prepared = await prepareCover(file)
+  const book = await store.getDoc<Book>('books', bookId)
+  if (!book) throw new Error('That book is not on the shelf.')
+  if (store.kind === 'firebase') {
+    await postAdmin({
+      action: 'demoBookImage',
+      bookId,
+      contentType: prepared.contentType,
+      data: prepared.base64,
+    })
+    return
+  }
+  await store.patch('books', bookId, { demoImageUrl: prepared.dataUrl })
 }

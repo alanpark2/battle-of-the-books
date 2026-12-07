@@ -1,4 +1,4 @@
-import type { Book } from '../types.ts'
+import type { Book, Mode } from '../types.ts'
 
 export const BOOKS: Book[] = [
   ['wonder', 'Wonder', 'R.J. Palacio'],
@@ -81,6 +81,31 @@ export function claimUpdate(book: ClaimSource, teacher: { uid: string; name: str
     fields.claimedByName = name
   }
   return fields
+}
+
+/** Title shown for a mode. Demo can override without changing the live shelf. */
+export function bookDisplayTitle(book: Pick<Book, 'title' | 'demoTitle'>, mode: Mode = 'live') {
+  if (mode === 'demo') {
+    const demo = book.demoTitle?.trim()
+    if (demo) return demo
+  }
+  return book.title
+}
+
+/** Cover shown for a mode. Demo can override without changing the live shelf. */
+export function bookDisplayImage(book: Pick<Book, 'imageUrl' | 'demoImageUrl'>, mode: Mode = 'live') {
+  if (mode === 'demo' && book.demoImageUrl) return book.demoImageUrl
+  return book.imageUrl ?? null
+}
+
+/** Copy of the shelf with demo overlays applied as title/imageUrl when mode is demo. */
+export function booksForMode(books: Book[], mode: Mode): Book[] {
+  if (mode !== 'demo') return books
+  return books.map((book) => ({
+    ...book,
+    title: bookDisplayTitle(book, 'demo'),
+    imageUrl: bookDisplayImage(book, 'demo'),
+  }))
 }
 
 export function bookDetailsLine(book: { pages?: number | null; genre?: string | null }) {

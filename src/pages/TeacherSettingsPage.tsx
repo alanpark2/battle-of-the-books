@@ -9,7 +9,17 @@ import { useAuth } from '../lib/auth.tsx'
 import { useQuery } from '../lib/hooks.ts'
 import { readPageCount } from '../lib/books.ts'
 import type { AdultRosterEntry } from '../lib/adultApproval.ts'
-import { canOpenProgramSettings, listAdultReaders, saveBookAuthor, saveBookCover, saveBookFacts, saveBookTitle } from '../lib/programSettings.ts'
+import { bookDisplayImage, bookDisplayTitle } from '../lib/books.ts'
+import {
+  canOpenProgramSettings,
+  listAdultReaders,
+  saveBookAuthor,
+  saveBookCover,
+  saveBookFacts,
+  saveBookTitle,
+  saveDemoBookCover,
+  saveDemoBookTitle,
+} from '../lib/programSettings.ts'
 import { firebaseConfigured } from '../lib/store.ts'
 import { useEnsureShelf } from '../lib/useEnsureShelf.ts'
 import type { Book } from '../types.ts'
@@ -70,6 +80,20 @@ function Settings() {
         <div className="grid gap-3 lg:grid-cols-2">
           {ordered.map((book) => (
             <BookSettingsRow key={book.id} book={book} />
+          ))}
+        </div>
+      </section>
+
+      <section className="space-y-4">
+        <div>
+          <h2 className="font-display text-3xl">Demo titles and covers</h2>
+          <p className="mt-2 max-w-2xl text-sm text-ink/75">
+            Demo mode only. Put familiar titles here (Harry Potter, Charlotte’s Web, and so on) so you can practice the game show without revealing or rewriting this year’s real list. Adult sign-up, live matches, and the live question bank keep using the titles above.
+          </p>
+        </div>
+        <div className="grid gap-3 lg:grid-cols-2">
+          {ordered.map((book) => (
+            <DemoBookSettingsRow key={`demo-${book.id}`} book={book} />
           ))}
         </div>
       </section>
@@ -164,6 +188,100 @@ function pledgeLabel(adult: AdultRosterEntry) {
     year: 'numeric',
   }).format(new Date(adult.pledgeAcceptedAt))
   return `Accepted ${formatted}`
+}
+
+function DemoBookSettingsRow({ book }: { book: Book }) {
+  const shownTitle = bookDisplayTitle(book, 'demo')
+  const shownImage = bookDisplayImage(book, 'demo')
+  const [title, setTitle] = useState(book.demoTitle ?? '')
+  const [titleState, setTitleState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [titleError, setTitleError] = useState<string | null>(null)
+  const [imageState, setImageState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [imageError, setImageError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setTitle(book.demoTitle ?? '')
+  }, [book.demoTitle])
+
+  async function saveDemoTitle() {
+    setTitleState('saving')
+    setTitleError(null)
+    try {
+      await saveDemoBookTitle(book.id, title)
+      setTitleState('saved')
+    } catch (reason) {
+      setTitleError(reason instanceof Error ? reason.message : 'The demo title did not save.')
+      setTitleState('error')
+    }
+  }
+
+  async function upload(file: File) {
+    setImageState('saving')
+    setImageError(null)
+    try {
+      await saveDemoBookCover(book.id, file)
+      setImageState('saved')
+    } catch (reason) {
+      setImageError(reason instanceof Error ? reason.message : 'The demo cover did not upload.')
+      setImageState('error')
+    }
+  }
+
+  return (
+    <article className="rounded-3xl border border-ink/10 bg-white p-4">
+      <div className="flex gap-3">
+        <div className="grid h-20 w-14 shrink-0 place-items-center overflow-hidden rounded-md bg-ink/5">
+          {shownImage ? (
+            <BookCover title={shownTitle} imageUrl={shownImage} className="h-20 w-14" />
+          ) : (
+            <span className="px-1 text-center text-[10px] uppercase tracking-wide text-ink/40">No cover</span>
+          )}
+        </div>
+        <div className="min-w-0 flex-1 space-y-2">
+          <p className="text-xs uppercase tracking-[0.14em] text-ink/50">Live slot: {book.title}</p>
+          <Label htmlFor={`demo-title-${book.id}`}>Demo title</Label>
+          <Input
+            id={`demo-title-${book.id}`}
+            value={title}
+            className="h-11"
+            placeholder={book.title}
+            onChange={(event) => {
+              setTitle(event.target.value)
+              if (titleState !== 'idle') setTitleState('idle')
+            }}
+          />
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button className="h-10 w-full sm:w-auto" disabled={titleState === 'saving'} onClick={() => void saveDemoTitle()}>
+              {titleState === 'saving' ? 'Saving…' : 'Save demo title'}
+            </Button>
+          </div>
+          <p className="text-xs text-ink/60">Leave blank to reuse the live title in demo mode.</p>
+          {titleState === 'saved' ? <p role="status" className="text-xs text-teal">Saved for demo mode only.</p> : null}
+          {titleState === 'error' && titleError ? <p role="alert" className="text-xs text-coral">{titleError}</p> : null}
+          <div className="space-y-1">
+            <Label htmlFor={`demo-cover-${book.id}`}>Demo cover image</Label>
+            <input
+              id={`demo-cover-${book.id}`}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+              aria-label={`Demo cover image for ${shownTitle}`}
+              disabled={imageState === 'saving'}
+              className="block w-full text-sm file:mr-3 file:rounded-sm file:border-0 file:bg-[#56007f] file:px-3 file:py-2 file:text-sm file:text-white"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (file) void upload(file)
+              }}
+            />
+          </div>
+          {imageState === 'idle' && !shownImage ? <p className="text-xs text-ink/60">JPEG, PNG, or WebP, up to 1.5 MB.</p> : null}
+          {imageState === 'saving' ? <p role="status" className="text-xs text-ink/70">Uploading demo cover…</p> : null}
+          {imageState === 'saved' ? <p role="status" className="text-xs text-teal">Demo cover saved.</p> : null}
+          {imageState === 'error' && imageError ? <p role="alert" className="text-xs text-coral">{imageError}</p> : null}
+        </div>
+      </div>
+    </article>
+  )
 }
 
 function BookSettingsRow({ book }: { book: Book }) {

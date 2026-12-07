@@ -47,7 +47,7 @@ service cloud.firestore {
         && data.createdByUid is string && data.createdByUid.size() <= 128;
     }
     function bookShape(data) {
-      return data.keys().hasOnly(['id', 'title', 'author', 'orderIndex', 'claimedByUid', 'claimedByName', 'readers', 'questionCount', 'imageUrl', 'pages', 'genre'])
+      return data.keys().hasOnly(['id', 'title', 'author', 'orderIndex', 'claimedByUid', 'claimedByName', 'readers', 'questionCount', 'imageUrl', 'pages', 'genre', 'demoTitle', 'demoImageUrl'])
         && data.title is string && data.title.size() <= 120
         && data.author is string && data.author.size() <= 80
         && data.orderIndex is number
@@ -57,7 +57,9 @@ service cloud.firestore {
         && (!('readers' in data) || (data.readers is map && data.readers.size() <= 24))
         && (!('imageUrl' in data) || data.imageUrl == null || (data.imageUrl is string && data.imageUrl.size() > 0 && data.imageUrl.size() <= 900000))
         && (!('pages' in data) || data.pages == null || (data.pages is int && data.pages >= 1 && data.pages <= 5000))
-        && (!('genre' in data) || data.genre == null || (data.genre is string && data.genre.size() >= 1 && data.genre.size() <= 40));
+        && (!('genre' in data) || data.genre == null || (data.genre is string && data.genre.size() >= 1 && data.genre.size() <= 40))
+        && (!('demoTitle' in data) || data.demoTitle == null || (data.demoTitle is string && data.demoTitle.size() >= 1 && data.demoTitle.size() <= 120))
+        && (!('demoImageUrl' in data) || data.demoImageUrl == null || (data.demoImageUrl is string && data.demoImageUrl.size() > 0 && data.demoImageUrl.size() <= 900000));
     }
     function readersChangeOk() {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
@@ -156,6 +158,8 @@ service cloud.firestore {
         && bookShape(request.resource.data)
         && request.resource.data.claimedByUid == null
         && request.resource.data.get('imageUrl', null) == null
+        && request.resource.data.get('demoTitle', null) == null
+        && request.resource.data.get('demoImageUrl', null) == null
         && (!('readers' in request.resource.data) || request.resource.data.readers.size() == 0);
       allow update: if isTeacher()
         && bookShape(request.resource.data)
@@ -166,7 +170,9 @@ service cloud.firestore {
         && request.resource.data.orderIndex == resource.data.orderIndex
         && request.resource.data.get('imageUrl', null) == resource.data.get('imageUrl', null)
         && request.resource.data.get('pages', null) == resource.data.get('pages', null)
-        && request.resource.data.get('genre', null) == resource.data.get('genre', null);
+        && request.resource.data.get('genre', null) == resource.data.get('genre', null)
+        && request.resource.data.get('demoTitle', null) == resource.data.get('demoTitle', null)
+        && request.resource.data.get('demoImageUrl', null) == resource.data.get('demoImageUrl', null);
       allow delete: if isTeacher();
     }
 

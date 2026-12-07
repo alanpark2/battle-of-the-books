@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { BookCover, coverForTitle } from '../components/BookCover.tsx'
+import { booksForMode } from '../lib/books.ts'
 import { useCountdown, useDoc, useQuery } from '../lib/hooks.ts'
 import { useStudentSession } from '../lib/studentSession.tsx'
 import { store } from '../lib/store.ts'
@@ -113,6 +114,7 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
   const remaining = useCountdown(phase.minigameEndsAt)
   const id = playerId
   const books = useQuery<Book>('books', [])
+  const shelf = booksForMode(books.data, match.mode)
   const assignment = phase.relay?.assignments[id]
   const pool = phase.minigame === 'boss' ? phase.boss?.pool : phase.sabotage?.pool
   const question = pool?.[index]
@@ -174,7 +176,7 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
             <div className="mt-4 grid gap-2">
               {assignment.options.map((option) => (
                 <Button key={option} className="h-auto min-h-14 justify-start gap-3 whitespace-normal bg-white py-3 text-left text-lg text-ink" onClick={() => void send({ kind: 'relay', key: 'relay', choice: option, choiceIndex: null, wagerPercent: null })}>
-                  <BookCover title={option} imageUrl={coverForTitle(books.data, option)} className="h-12 w-9" />
+                  <BookCover title={option} imageUrl={coverForTitle(shelf, option)} className="h-12 w-9" />
                   <span>{option}</span>
                 </Button>
               ))}
@@ -226,7 +228,7 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
       ) : null}
       {phase.act === 3 && !phase.wager ? <Waiting title="Boss round" copy="Eyes on the big screen for the double-point questions." /> : null}
       {phase.wager ? (
-        <FinalWager match={match} books={books.data} teamId={teamId} wagerPercent={wager} onWagerPercent={setWager} onSend={send} />
+        <FinalWager match={match} books={shelf} teamId={teamId} wagerPercent={wager} onWagerPercent={setWager} onSend={send} />
       ) : null}
       {againstMe && activeSabotage?.type === 'heist' ? <p className="mt-4 text-xl text-gold">Point Heist — 15% of your score just changed hands.</p> : null}
       {sent && ((sentKey === 'wager' && !phase.wager?.questionRevealed) || sentKey === 'wager-lock' || (phase.act === 2 && (sentKey === 'relay' || sentKey === question?.key || sentKey?.startsWith('blizzard') || sentKey?.startsWith('scramble') || sentKey?.startsWith('heist')))) ? (

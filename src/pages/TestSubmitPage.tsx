@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { BookCover } from '../components/BookCover.tsx'
-import { BOOKS } from '../lib/books.ts'
+import { BOOKS, booksForMode } from '../lib/books.ts'
 import { useQuery } from '../lib/hooks.ts'
 import { useStudentSession } from '../lib/studentSession.tsx'
 import { firebaseConfigured, store } from '../lib/store.ts'
@@ -21,7 +21,11 @@ export function TestSubmitPage() {
   const [saving, setSaving] = useState(false)
   const student = useStudentSession()
   const shelf = useQuery<Book>('books', [])
-  const books = shelf.loading ? [] : shelf.data.length > 0 ? shelf.data.slice().sort((a, b) => a.orderIndex - b.orderIndex) : BOOKS
+  const books = shelf.loading
+    ? []
+    : shelf.data.length > 0
+      ? booksForMode(shelf.data, 'demo').slice().sort((a, b) => a.orderIndex - b.orderIndex)
+      : BOOKS
   const selected = books.find((item) => item.id === bookId)
 
   async function submit(event: FormEvent) {

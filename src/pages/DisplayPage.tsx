@@ -4,6 +4,7 @@ import { Volume2, VolumeX } from 'lucide-react'
 import { BookCover, coverForTitle } from '../components/BookCover.tsx'
 import { BracketBoard } from '../components/BracketBoard.tsx'
 import { Confetti } from '../components/Confetti.tsx'
+import { booksForMode } from '../lib/books.ts'
 import { MINIGAME_LABEL } from '../lib/constants.ts'
 import { useCountdown, useDoc, useQuery } from '../lib/hooks.ts'
 import { isMuted, playFanfare, playReveal, playTick, playWheel, resumeAudio, setMuted } from '../lib/sounds.ts'
@@ -96,7 +97,7 @@ export function DisplayPage() {
           </div>
         </div>
       ) : null}
-      {!victory && showingMatch && active ? <MatchStage match={active} teams={teams.data} books={books.data} remaining={remaining} /> : null}
+      {!victory && showingMatch && active ? <MatchStage match={active} teams={teams.data} books={booksForMode(books.data, mode)} remaining={remaining} /> : null}
       {!victory && !showingMatch ? (
         <div className="px-6 py-10">
           <p className="text-sm uppercase tracking-[0.22em] text-gold">Battle of the Books · {mode}</p>

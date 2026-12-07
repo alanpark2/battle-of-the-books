@@ -81,6 +81,35 @@ async function listAdults() {
   return json(200, { adults })
 }
 
+async function retitleModeQuestionsAndMatches(db, bookId, previous, title, mode) {
+  if (previous === title) return
+  const questions = await db.collection('questions').where('bookId', '==', bookId).get()
+  const now = Date.now()
+  await commitUpdates(
+    db,
+    questions.docs
+      .filter((item) => item.get('mode') === mode)
+      .map((item) => {
+        const fields = { bookTitle: title, updatedAt: now }
+        if (String(item.get('answer') || '').trim() === previous) fields.answer = title
+        return { ref: item.ref, fields }
+      }),
+  )
+  const matches = await db.collection('matches').where('status', 'in', ['active', 'pending']).get()
+  const matchWrites = []
+  for (const item of matches.docs) {
+    if (item.get('mode') !== mode) continue
+    const retitled = retitlePhaseState(item.get('phaseState'), previous, title)
+    if (retitled.changed) matchWrites.push({ ref: item.ref, fields: { phaseState: retitled.phase } })
+    const secretRef = item.ref.collection('secret').doc('currentAnswer')
+    const secretSnap = await secretRef.get()
+    if (!secretSnap.exists) continue
+    const secret = retitleSecret(secretSnap.data(), previous, title)
+    if (secret.changed) matchWrites.push({ ref: secretRef, fields: { crib: secret.secret.crib } })
+  }
+  await commitUpdates(db, matchWrites)
+}
+
 async function renameBook(body) {
   const bookId = String(body.bookId || '')
   const title = String(body.title || '').trim()
@@ -93,34 +122,39 @@ async function renameBook(body) {
   if (!bookSnap.exists) return json(404, { error: 'That book is not on the shelf.' })
   const previous = String(bookSnap.get('title') || '')
   if (previous !== title) {
-    const questions = await db.collection('questions').where('bookId', '==', bookId).get()
-    const now = Date.now()
-    await commitUpdates(
-      db,
-      questions.docs.map((item) => ({ ref: item.ref, fields: { bookTitle: title, updatedAt: now } })),
-    )
-    const matches = await db.collection('matches').where('status', 'in', ['active', 'pending']).get()
-    const matchWrites = []
-    for (const item of matches.docs) {
-      const retitled = retitlePhaseState(item.get('phaseState'), previous, title)
-      if (retitled.changed) matchWrites.push({ ref: item.ref, fields: { phaseState: retitled.phase } })
-      const secretRef = item.ref.collection('secret').doc('currentAnswer')
-      const secretSnap = await secretRef.get()
-      if (!secretSnap.exists) continue
-      const secret = retitleSecret(secretSnap.data(), previous, title)
-      if (secret.changed) matchWrites.push({ ref: secretRef, fields: { crib: secret.secret.crib } })
-    }
-    await commitUpdates(db, matchWrites)
+    await retitleModeQuestionsAndMatches(db, bookId, previous, title, 'live')
     await bookRef.update({ title })
   }
   return json(200, { ok: true })
 }
 
-async function uploadCover(bookId, image) {
+async function renameDemoBook(body) {
+  const bookId = String(body.bookId || '')
+  const title = String(body.title || '').trim()
+  if (!BOOK_ID.test(bookId)) return json(400, { error: 'That book is not on the shelf.' })
+  if (title.length > 120) return json(400, { error: 'Keep the title under 120 characters.' })
+  const db = getDb()
+  const bookRef = db.collection('books').doc(bookId)
+  const bookSnap = await bookRef.get()
+  if (!bookSnap.exists) return json(404, { error: 'That book is not on the shelf.' })
+  const liveTitle = String(bookSnap.get('title') || '')
+  const previousDemo = String(bookSnap.get('demoTitle') || '').trim()
+  const previous = previousDemo || liveTitle
+  const nextStored = title && title !== liveTitle ? title : null
+  const nextShown = nextStored || liveTitle
+  if ((previousDemo || null) === nextStored) return json(200, { ok: true })
+  await retitleModeQuestionsAndMatches(db, bookId, previous, nextShown, 'demo')
+  await bookRef.update({ demoTitle: nextStored })
+  return json(200, { ok: true })
+}
+
+async function uploadCover(bookId, image, { demo = false } = {}) {
   const bucket = getBucket()
   if (bucket) {
     const token = randomUUID()
-    const path = `book-covers/${bookId}/${Date.now()}.${image.ext}`
+    const path = demo
+      ? `book-covers/${bookId}/demo/${Date.now()}.${image.ext}`
+      : `book-covers/${bookId}/${Date.now()}.${image.ext}`
     const file = bucket.file(path)
     await file.save(image.buffer, {
       resumable: false,
@@ -156,7 +190,7 @@ async function setBookFacts(body) {
   return json(200, { ok: true })
 }
 
-async function setBookImage(body) {
+async function setBookImage(body, { demo = false } = {}) {
   const bookId = String(body.bookId || '')
   if (!BOOK_ID.test(bookId)) return json(400, { error: 'That book is not on the shelf.' })
   const image = decodeImagePayload(body.contentType, body.data)
@@ -165,8 +199,8 @@ async function setBookImage(body) {
   const bookRef = db.collection('books').doc(bookId)
   const bookSnap = await bookRef.get()
   if (!bookSnap.exists) return json(404, { error: 'That book is not on the shelf.' })
-  const imageUrl = await uploadCover(bookId, image)
-  await bookRef.update({ imageUrl })
+  const imageUrl = await uploadCover(bookId, image, { demo })
+  await bookRef.update(demo ? { demoImageUrl: imageUrl } : { imageUrl })
   return json(200, { ok: true })
 }
 
@@ -184,8 +218,10 @@ export async function handler(event) {
     if (body.action === 'ensureShelf') return await ensureShelf(body)
     if (body.action === 'listAdults') return await listAdults()
     if (body.action === 'renameBook') return await renameBook(body)
+    if (body.action === 'renameDemoBook') return await renameDemoBook(body)
     if (body.action === 'bookFacts') return await setBookFacts(body)
     if (body.action === 'bookImage') return await setBookImage(body)
+    if (body.action === 'demoBookImage') return await setBookImage(body, { demo: true })
     return json(400, { error: 'That setting is not available.' })
   } catch (error) {
     const statusCode = error?.statusCode === 400 ? 400 : 500
