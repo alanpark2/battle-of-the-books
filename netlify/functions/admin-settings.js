@@ -132,20 +132,61 @@ async function renameDemoBook(body) {
   const bookId = String(body.bookId || '')
   const title = String(body.title || '').trim()
   if (!BOOK_ID.test(bookId)) return json(400, { error: 'That book is not on the shelf.' })
+  if (!title) return json(400, { error: 'Type a demo title, or remove this slot from demo.' })
   if (title.length > 120) return json(400, { error: 'Keep the title under 120 characters.' })
   const db = getDb()
   const bookRef = db.collection('books').doc(bookId)
   const bookSnap = await bookRef.get()
   if (!bookSnap.exists) return json(404, { error: 'That book is not on the shelf.' })
-  const liveTitle = String(bookSnap.get('title') || '')
   const previousDemo = String(bookSnap.get('demoTitle') || '').trim()
-  const previous = previousDemo || liveTitle
-  const nextStored = title && title !== liveTitle ? title : null
-  const nextShown = nextStored || liveTitle
-  if ((previousDemo || null) === nextStored) return json(200, { ok: true })
-  await retitleModeQuestionsAndMatches(db, bookId, previous, nextShown, 'demo')
-  await bookRef.update({ demoTitle: nextStored })
+  const previous = previousDemo || String(bookSnap.get('title') || '')
+  if (previousDemo === title) return json(200, { ok: true })
+  await retitleModeQuestionsAndMatches(db, bookId, previous, title, 'demo')
+  await bookRef.update({ demoTitle: title })
   return json(200, { ok: true })
+}
+
+async function removeDemoBook(body) {
+  const bookId = String(body.bookId || '')
+  if (!BOOK_ID.test(bookId)) return json(400, { error: 'That book is not on the shelf.' })
+  const db = getDb()
+  const bookRef = db.collection('books').doc(bookId)
+  const bookSnap = await bookRef.get()
+  if (!bookSnap.exists) return json(404, { error: 'That book is not on the shelf.' })
+  await bookRef.update({ demoTitle: null, demoImageUrl: null })
+  return json(200, { ok: true })
+}
+
+async function assignDemoQuestions(body) {
+  const bookId = String(body.bookId || '')
+  const bookTitle = String(body.bookTitle || '').trim()
+  const questionIds = Array.isArray(body.questionIds) ? body.questionIds.map((id) => String(id || '')).filter(Boolean) : []
+  if (!questionIds.length) return json(400, { error: 'Pick at least one question to assign.' })
+  if (questionIds.length > 200) return json(400, { error: 'Assign up to 200 questions at a time.' })
+  if (bookId !== 'general-trivia' && !BOOK_ID.test(bookId)) return json(400, { error: 'That book is not on the shelf.' })
+  if (!bookTitle || bookTitle.length > 120) return json(400, { error: 'That demo book needs a title.' })
+  const db = getDb()
+  if (bookId !== 'general-trivia') {
+    const bookSnap = await db.collection('books').doc(bookId).get()
+    if (!bookSnap.exists) return json(404, { error: 'That book is not on the shelf.' })
+    const demoTitle = String(bookSnap.get('demoTitle') || '').trim()
+    if (!demoTitle) return json(400, { error: 'Add that book to the demo shelf before assigning questions.' })
+  }
+  const now = Date.now()
+  const writes = []
+  for (const id of questionIds) {
+    const ref = db.collection('questions').doc(id)
+    const snap = await ref.get()
+    if (!snap.exists) continue
+    if (snap.get('mode') !== 'demo') continue
+    const fields = { bookId, bookTitle, updatedAt: now }
+    if (String(snap.get('answer') || '').trim() === String(snap.get('bookTitle') || '').trim()) {
+      fields.answer = bookTitle
+    }
+    writes.push({ ref, fields })
+  }
+  await commitUpdates(db, writes)
+  return json(200, { ok: true, updated: writes.length })
 }
 
 async function uploadCover(bookId, image, { demo = false } = {}) {
@@ -219,6 +260,8 @@ export async function handler(event) {
     if (body.action === 'listAdults') return await listAdults()
     if (body.action === 'renameBook') return await renameBook(body)
     if (body.action === 'renameDemoBook') return await renameDemoBook(body)
+    if (body.action === 'removeDemoBook') return await removeDemoBook(body)
+    if (body.action === 'assignDemoQuestions') return await assignDemoQuestions(body)
     if (body.action === 'bookFacts') return await setBookFacts(body)
     if (body.action === 'bookImage') return await setBookImage(body)
     if (body.action === 'demoBookImage') return await setBookImage(body, { demo: true })

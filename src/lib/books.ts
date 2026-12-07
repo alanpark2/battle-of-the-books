@@ -83,6 +83,11 @@ export function claimUpdate(book: ClaimSource, teacher: { uid: string; name: str
   return fields
 }
 
+/** A slot is in the demo shelf only when it has an explicit demo title. */
+export function isDemoBook(book: Pick<Book, 'demoTitle'>) {
+  return Boolean(book.demoTitle?.trim())
+}
+
 /** Title shown for a mode. Demo can override without changing the live shelf. */
 export function bookDisplayTitle(book: Pick<Book, 'title' | 'demoTitle'>, mode: Mode = 'live') {
   if (mode === 'demo') {
@@ -98,14 +103,26 @@ export function bookDisplayImage(book: Pick<Book, 'imageUrl' | 'demoImageUrl'>, 
   return book.imageUrl ?? null
 }
 
-/** Copy of the shelf with demo overlays applied as title/imageUrl when mode is demo. */
+/**
+ * Shelf for a mode. Demo returns only slots with a demo title, with overlays applied
+ * as title/imageUrl. Live returns the full tournament shelf.
+ */
 export function booksForMode(books: Book[], mode: Mode): Book[] {
   if (mode !== 'demo') return books
-  return books.map((book) => ({
-    ...book,
-    title: bookDisplayTitle(book, 'demo'),
-    imageUrl: bookDisplayImage(book, 'demo'),
-  }))
+  return books
+    .filter((book) => isDemoBook(book))
+    .map((book) => ({
+      ...book,
+      title: bookDisplayTitle(book, 'demo'),
+      imageUrl: bookDisplayImage(book, 'demo'),
+    }))
+}
+
+/** Demo questions that belong to an active demo book (or general trivia). */
+export function demoQuestionsForShelf<T extends { bookId: string; mode: Mode }>(questions: T[], demoBooks: Array<{ id: string }>) {
+  const active = new Set(demoBooks.map((book) => book.id))
+  active.add('general-trivia')
+  return questions.filter((question) => question.mode === 'demo' && active.has(question.bookId))
 }
 
 export function bookDetailsLine(book: { pages?: number | null; genre?: string | null }) {

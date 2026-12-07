@@ -9,7 +9,7 @@ import { BracketBoard } from '../components/BracketBoard.tsx'
 import { TeacherGate } from '../components/TeacherGate.tsx'
 import { useMatchDirector } from '../game/useMatchDirector.ts'
 import { generateDoubleElim } from '../lib/bracket.ts'
-import { bookReaders, booksForMode } from '../lib/books.ts'
+import { bookReaders, booksForMode, demoQuestionsForShelf } from '../lib/books.ts'
 import { emptyPhase } from '../lib/phase.ts'
 import { makeRoomCode } from '../lib/pick.ts'
 import { firebaseConfigured, store } from '../lib/store.ts'
@@ -65,7 +65,8 @@ function Console() {
     const load = async () => {
       if (firebaseConfigured) await store.seedLibrary().catch(() => undefined)
       const rows = await store.list<Question>('questions', [{ field: 'mode', value: mode }])
-      if (!cancel) setBank(rows)
+      const bankRows = mode === 'demo' ? demoQuestionsForShelf(rows, shelf) : rows
+      if (!cancel) setBank(bankRows)
     }
     load().catch((reason: unknown) => {
       if (!cancel) setBankNote(reason instanceof Error ? reason.message : 'Could not load the question bank.')

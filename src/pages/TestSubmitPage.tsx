@@ -99,7 +99,9 @@ export function TestSubmitPage() {
       <div className="space-y-2">
         <p className="text-sm font-medium" id="book-label">Tag it to a book, or leave it as general trivia</p>
         {shelf.loading ? <p role="status">Loading the book list…</p> : null}
-        {!shelf.loading && books.length === 0 ? <p className="text-sm text-ink/70">The shelf is empty, so this one will stay general trivia.</p> : null}
+        {!shelf.loading && books.length === 0 ? (
+          <p className="text-sm text-ink/70">No demo books are active yet, so this one will stay general trivia. The program owner can add demo titles in Settings.</p>
+        ) : null}
         <div className="grid gap-2 sm:grid-cols-2" role="group" aria-labelledby="book-label">
           <button
             type="button"

@@ -1,13 +1,15 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BookCover } from '../components/BookCover.tsx'
 import { TeacherGate } from '../components/TeacherGate.tsx'
 import { useAuth } from '../lib/auth.tsx'
+import { booksForMode, isDemoBook } from '../lib/books.ts'
 import { useQuery } from '../lib/hooks.ts'
-import { canOpenProgramSettings } from '../lib/programSettings.ts'
+import { assignDemoQuestions, canOpenProgramSettings } from '../lib/programSettings.ts'
 import { firebaseConfigured, store } from '../lib/store.ts'
 import type { Book, Question } from '../types.ts'
 
@@ -25,24 +27,39 @@ function Bank() {
   const questions = useQuery<Question>('questions', [])
   const [editing, setEditing] = useState<Question | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [selected, setSelected] = useState<Set<string>>(() => new Set())
+  const [bulkBookId, setBulkBookId] = useState('general-trivia')
+  const [assigning, setAssigning] = useState(false)
 
   const orderedBooks = useMemo(
     () => books.data.slice().sort((a, b) => a.orderIndex - b.orderIndex),
     [books.data],
   )
+  const demoBooks = useMemo(() => booksForMode(orderedBooks, 'demo'), [orderedBooks])
+  const liveQuestions = useMemo(
+    () => questions.data.filter((question) => question.mode === 'live'),
+    [questions.data],
+  )
+  const demoQuestions = useMemo(
+    () => questions.data.filter((question) => question.mode === 'demo'),
+    [questions.data],
+  )
+  const demoActiveIds = useMemo(() => new Set(demoBooks.map((book) => book.id)), [demoBooks])
 
-  const byBook = useMemo(() => {
-    const map = new Map<string, Question[]>()
-    for (const question of questions.data) {
-      const list = map.get(question.bookId) ?? []
-      list.push(question)
-      map.set(question.bookId, list)
-    }
-    for (const list of map.values()) {
-      list.sort((a, b) => a.createdAt - b.createdAt || a.question.localeCompare(b.question))
-    }
-    return map
-  }, [questions.data])
+  const liveByBook = useMemo(() => groupByBook(liveQuestions), [liveQuestions])
+  const demoByBook = useMemo(() => groupByBook(demoQuestions), [demoQuestions])
+  const unassignedDemo = useMemo(
+    () =>
+      demoQuestions
+        .filter((question) => question.bookId !== 'general-trivia' && !demoActiveIds.has(question.bookId))
+        .sort((a, b) => a.createdAt - b.createdAt || a.question.localeCompare(b.question)),
+    [demoQuestions, demoActiveIds],
+  )
+  const generalDemo = useMemo(
+    () =>
+      (demoByBook.get('general-trivia') ?? []).slice().sort((a, b) => a.createdAt - b.createdAt || a.question.localeCompare(b.question)),
+    [demoByBook],
+  )
 
   if (!auth.user) return null
   if (!canOpenProgramSettings(auth.user.email, firebaseConfigured)) {
@@ -82,14 +99,66 @@ function Bank() {
     setError(null)
     try {
       await store.remove('questions', question.id)
-      const book = books.data.find((item) => item.id === question.bookId)
-      await store.patch('books', question.bookId, {
-        questionCount: Math.max(0, (book?.questionCount ?? 1) - 1),
+      if (question.mode === 'live') {
+        const book = books.data.find((item) => item.id === question.bookId)
+        await store.patch('books', question.bookId, {
+          questionCount: Math.max(0, (book?.questionCount ?? 1) - 1),
+        })
+      }
+      setSelected((current) => {
+        if (!current.has(question.id)) return current
+        const next = new Set(current)
+        next.delete(question.id)
+        return next
       })
       if (editing?.id === question.id) setEditing(null)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'That question could not be deleted.')
     }
+  }
+
+  async function assignSelected() {
+    if (!selected.size) return
+    setAssigning(true)
+    setError(null)
+    try {
+      await assignDemoQuestions([...selected], bulkBookId)
+      setSelected(new Set())
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Those questions could not be assigned.')
+    } finally {
+      setAssigning(false)
+    }
+  }
+
+  async function assignOne(question: Question, bookId: string) {
+    if (question.bookId === bookId) return
+    setError(null)
+    try {
+      await assignDemoQuestions([question.id], bookId)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'That question could not be assigned.')
+    }
+  }
+
+  function toggleSelected(id: string, checked: boolean) {
+    setSelected((current) => {
+      const next = new Set(current)
+      if (checked) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
+  function selectMany(rows: Question[], checked: boolean) {
+    setSelected((current) => {
+      const next = new Set(current)
+      for (const row of rows) {
+        if (checked) next.add(row.id)
+        else next.delete(row.id)
+      }
+      return next
+    })
   }
 
   return (
@@ -99,86 +168,347 @@ function Bank() {
         <p className="mt-3 text-sm uppercase tracking-[0.18em] text-teal">Program owner</p>
         <h1 className="font-display text-5xl">Question bank</h1>
         <p className="mt-2 max-w-2xl text-ink/75">
-          Every submitted question, grouped by book. Edit the wording or remove a question that should not stay in the pool.
+          Review live tournament questions, or manage the demo pool: assign uploaded practice questions onto the demo books you kept.
         </p>
         <p className="mt-2 text-sm text-ink/60">
-          {questions.loading ? 'Loading questions…' : `${questions.data.length} question${questions.data.length === 1 ? '' : 's'} total`}
+          {questions.loading
+            ? 'Loading questions…'
+            : `${liveQuestions.length} live · ${demoQuestions.length} demo · ${demoBooks.length} demo book${demoBooks.length === 1 ? '' : 's'}`}
         </p>
       </div>
       {error ? <p role="alert" className="text-sm text-coral">{error}</p> : null}
-      <div className="space-y-8">
-        {orderedBooks.map((book) => {
-          const rows = byBook.get(book.id) ?? []
-          return (
-            <section key={book.id} className="space-y-3">
-              <div className="flex items-start gap-3">
-                <BookCover title={book.title} imageUrl={book.imageUrl} className="h-16 w-12" />
-                <div>
-                  <p className="text-xs uppercase tracking-[0.16em] text-ink/50">{book.author}</p>
-                  <h2 className="font-display text-3xl leading-tight">{book.title}</h2>
-                  <p className="mt-1 text-sm text-ink/60">{rows.length} question{rows.length === 1 ? '' : 's'}</p>
-                </div>
+
+      <Tabs defaultValue="demo">
+        <TabsList>
+          <TabsTrigger value="demo">Demo questions</TabsTrigger>
+          <TabsTrigger value="live">Live questions</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="demo" className="space-y-8">
+          {demoBooks.length === 0 ? (
+            <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">
+              No demo books yet. Open <Link className="underline-offset-4 hover:underline" to="/teachers/settings">Settings</Link> and add a few demo titles first.
+            </p>
+          ) : (
+            <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-ink/10 bg-white p-4">
+              <div className="min-w-[14rem] flex-1 space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">Assign selected to</p>
+                <select
+                  value={bulkBookId}
+                  onChange={(event) => setBulkBookId(event.target.value)}
+                  className="h-11 w-full rounded-lg border border-input bg-transparent px-3"
+                  aria-label="Demo book for selected questions"
+                >
+                  <option value="general-trivia">General trivia</option>
+                  {demoBooks.map((book) => (
+                    <option key={book.id} value={book.id}>{book.title}</option>
+                  ))}
+                </select>
               </div>
-              {rows.length === 0 ? (
-                <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">No questions yet for this book.</p>
-              ) : (
-                <ul className="space-y-2">
-                  {rows.map((question) => (
-                    <li key={question.id} className="rounded-2xl border border-ink/10 bg-white p-4">
-                      {editing?.id === question.id ? (
-                        <div className="space-y-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
-                              By {question.authorName || 'Unknown author'}
-                            </p>
-                            <Badge variant="secondary">{question.difficulty}</Badge>
-                          </div>
-                          <Input
-                            value={editing.question}
-                            onChange={(event) => setEditing({ ...editing, question: event.target.value })}
-                            className="h-11"
-                            aria-label="Question text"
-                          />
-                          <Input
-                            value={editing.answer}
-                            onChange={(event) => setEditing({ ...editing, answer: event.target.value })}
-                            className="h-11"
-                            aria-label="Answer text"
-                          />
-                          <div className="flex flex-wrap gap-2">
-                            <Button onClick={() => void saveEdit()}>Save</Button>
-                            <Button variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="min-w-0 space-y-1">
+              <Button className="h-11" disabled={!selected.size || assigning} onClick={() => void assignSelected()}>
+                {assigning ? 'Assigning…' : `Assign ${selected.size || ''}`.trim()}
+              </Button>
+              {selected.size ? (
+                <Button className="h-11" variant="outline" onClick={() => setSelected(new Set())}>Clear selection</Button>
+              ) : null}
+            </div>
+          )}
+
+          {unassignedDemo.length > 0 ? (
+            <DemoQuestionGroup
+              title="Needs a demo book"
+              subtitle="These demo questions still point at slots that are not on the demo shelf."
+              rows={unassignedDemo}
+              demoBooks={demoBooks}
+              selected={selected}
+              editing={editing}
+              onToggle={toggleSelected}
+              onSelectAll={(checked) => selectMany(unassignedDemo, checked)}
+              onEdit={setEditing}
+              onCancelEdit={() => setEditing(null)}
+              onSaveEdit={() => void saveEdit()}
+              onChangeEdit={setEditing}
+              onDelete={(question) => void removeQuestion(question)}
+              onAssign={(question, bookId) => void assignOne(question, bookId)}
+            />
+          ) : null}
+
+          {generalDemo.length > 0 ? (
+            <DemoQuestionGroup
+              title="General trivia"
+              subtitle="Not tagged to a specific demo book."
+              rows={generalDemo}
+              demoBooks={demoBooks}
+              selected={selected}
+              editing={editing}
+              onToggle={toggleSelected}
+              onSelectAll={(checked) => selectMany(generalDemo, checked)}
+              onEdit={setEditing}
+              onCancelEdit={() => setEditing(null)}
+              onSaveEdit={() => void saveEdit()}
+              onChangeEdit={setEditing}
+              onDelete={(question) => void removeQuestion(question)}
+              onAssign={(question, bookId) => void assignOne(question, bookId)}
+            />
+          ) : null}
+
+          {demoBooks.map((book) => {
+            const rows = demoByBook.get(book.id) ?? []
+            const liveTitle = orderedBooks.find((item) => item.id === book.id)?.title ?? book.title
+            return (
+              <DemoQuestionGroup
+                key={book.id}
+                title={book.title}
+                subtitle={liveTitle === book.title ? undefined : `Live shelf still says “${liveTitle}”.`}
+                cover={<BookCover title={book.title} imageUrl={book.imageUrl} className="h-16 w-12" />}
+                rows={rows}
+                demoBooks={demoBooks}
+                selected={selected}
+                editing={editing}
+                onToggle={toggleSelected}
+                onSelectAll={(checked) => selectMany(rows, checked)}
+                onEdit={setEditing}
+                onCancelEdit={() => setEditing(null)}
+                onSaveEdit={() => void saveEdit()}
+                onChangeEdit={setEditing}
+                onDelete={(question) => void removeQuestion(question)}
+                onAssign={(question, bookId) => void assignOne(question, bookId)}
+              />
+            )
+          })}
+
+          {!questions.loading && demoQuestions.length === 0 ? (
+            <p className="text-sm text-ink/70">No demo questions yet. Use Test Trivia or seed questions from the host console.</p>
+          ) : null}
+        </TabsContent>
+
+        <TabsContent value="live" className="space-y-8">
+          {orderedBooks.map((book) => {
+            const rows = liveByBook.get(book.id) ?? []
+            return (
+              <section key={book.id} className="space-y-3">
+                <div className="flex items-start gap-3">
+                  <BookCover title={book.title} imageUrl={book.imageUrl} className="h-16 w-12" />
+                  <div>
+                    <p className="text-xs uppercase tracking-[0.16em] text-ink/50">{book.author}</p>
+                    <h2 className="font-display text-3xl leading-tight">{book.title}</h2>
+                    <p className="mt-1 text-sm text-ink/60">{rows.length} question{rows.length === 1 ? '' : 's'}</p>
+                    {isDemoBook(book) ? <p className="mt-1 text-xs text-teal">Also has a demo title: {book.demoTitle}</p> : null}
+                  </div>
+                </div>
+                {rows.length === 0 ? (
+                  <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">No live questions yet for this book.</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {rows.map((question) => (
+                      <li key={question.id} className="rounded-2xl border border-ink/10 bg-white p-4">
+                        {editing?.id === question.id ? (
+                          <div className="space-y-2">
                             <div className="flex flex-wrap items-center gap-2">
                               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
                                 By {question.authorName || 'Unknown author'}
                               </p>
                               <Badge variant="secondary">{question.difficulty}</Badge>
                             </div>
-                            <p className="font-medium">{question.question}</p>
-                            <p className="text-sm text-ink/70">{question.answer}</p>
+                            <Input
+                              value={editing.question}
+                              onChange={(event) => setEditing({ ...editing, question: event.target.value })}
+                              className="h-11"
+                              aria-label="Question text"
+                            />
+                            <Input
+                              value={editing.answer}
+                              onChange={(event) => setEditing({ ...editing, answer: event.target.value })}
+                              className="h-11"
+                              aria-label="Answer text"
+                            />
+                            <div className="flex flex-wrap gap-2">
+                              <Button onClick={() => void saveEdit()}>Save</Button>
+                              <Button variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <Button variant="outline" onClick={() => setEditing(question)}>Edit</Button>
-                            <Button variant="ghost" onClick={() => void removeQuestion(question)}>Delete</Button>
+                        ) : (
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
+                                  By {question.authorName || 'Unknown author'}
+                                </p>
+                                <Badge variant="secondary">{question.difficulty}</Badge>
+                              </div>
+                              <p className="font-medium">{question.question}</p>
+                              <p className="text-sm text-ink/70">{question.answer}</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Button variant="outline" onClick={() => setEditing(question)}>Edit</Button>
+                              <Button variant="ghost" onClick={() => void removeQuestion(question)}>Delete</Button>
+                            </div>
                           </div>
-                        </div>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )
-        })}
-      </div>
-      {!questions.loading && !books.loading && orderedBooks.length === 0 ? (
-        <p className="text-sm text-ink/70">The book shelf is empty. Open Settings to create the 22 slots.</p>
-      ) : null}
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )
+          })}
+          {!questions.loading && !books.loading && orderedBooks.length === 0 ? (
+            <p className="text-sm text-ink/70">The book shelf is empty. Open Settings to create the 22 slots.</p>
+          ) : null}
+        </TabsContent>
+      </Tabs>
     </div>
   )
+}
+
+function groupByBook(questions: Question[]) {
+  const map = new Map<string, Question[]>()
+  for (const question of questions) {
+    const list = map.get(question.bookId) ?? []
+    list.push(question)
+    map.set(question.bookId, list)
+  }
+  for (const list of map.values()) {
+    list.sort((a, b) => a.createdAt - b.createdAt || a.question.localeCompare(b.question))
+  }
+  return map
+}
+
+function DemoQuestionGroup({
+  title,
+  subtitle,
+  cover,
+  rows,
+  demoBooks,
+  selected,
+  editing,
+  onToggle,
+  onSelectAll,
+  onEdit,
+  onCancelEdit,
+  onSaveEdit,
+  onChangeEdit,
+  onDelete,
+  onAssign,
+}: {
+  title: string
+  subtitle?: string
+  cover?: ReactNode
+  rows: Question[]
+  demoBooks: Book[]
+  selected: Set<string>
+  editing: Question | null
+  onToggle: (id: string, checked: boolean) => void
+  onSelectAll: (checked: boolean) => void
+  onEdit: (question: Question) => void
+  onCancelEdit: () => void
+  onSaveEdit: () => void
+  onChangeEdit: (question: Question) => void
+  onDelete: (question: Question) => void
+  onAssign: (question: Question, bookId: string) => void
+}) {
+  const allSelected = rows.length > 0 && rows.every((row) => selected.has(row.id))
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          {cover}
+          <div>
+            <h2 className="font-display text-3xl leading-tight">{title}</h2>
+            {subtitle ? <p className="mt-1 text-sm text-ink/60">{subtitle}</p> : null}
+            <p className="mt-1 text-sm text-ink/60">{rows.length} question{rows.length === 1 ? '' : 's'}</p>
+          </div>
+        </div>
+        {rows.length > 0 ? (
+          <label className="flex items-center gap-2 text-sm text-ink/70">
+            <input type="checkbox" checked={allSelected} onChange={(event) => onSelectAll(event.target.checked)} />
+            Select all
+          </label>
+        ) : null}
+      </div>
+      {rows.length === 0 ? (
+        <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">No demo questions here yet.</p>
+      ) : (
+        <ul className="space-y-2">
+          {rows.map((question) => (
+            <li key={question.id} className="rounded-2xl border border-ink/10 bg-white p-4">
+              {editing?.id === question.id ? (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
+                      By {question.authorName || 'Unknown author'}
+                    </p>
+                    <Badge variant="secondary">{question.difficulty}</Badge>
+                  </div>
+                  <Input
+                    value={editing.question}
+                    onChange={(event) => onChangeEdit({ ...editing, question: event.target.value })}
+                    className="h-11"
+                    aria-label="Question text"
+                  />
+                  <Input
+                    value={editing.answer}
+                    onChange={(event) => onChangeEdit({ ...editing, answer: event.target.value })}
+                    className="h-11"
+                    aria-label="Answer text"
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Button onClick={onSaveEdit}>Save</Button>
+                    <Button variant="outline" onClick={onCancelEdit}>Cancel</Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={selected.has(question.id)}
+                      onChange={(event) => onToggle(question.id, event.target.checked)}
+                      aria-label={`Select question by ${question.authorName || 'unknown author'}`}
+                    />
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
+                          By {question.authorName || 'Unknown author'}
+                        </p>
+                        <Badge variant="secondary">{question.difficulty}</Badge>
+                        <Badge variant="outline">{question.bookTitle}</Badge>
+                      </div>
+                      <p className="font-medium">{question.question}</p>
+                      <p className="text-sm text-ink/70">{question.answer}</p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={demoActiveValue(question, demoBooks)}
+                      onChange={(event) => onAssign(question, event.target.value)}
+                      className="h-10 rounded-lg border border-input bg-transparent px-2 text-sm"
+                      aria-label="Assign to demo book"
+                    >
+                      {!demoBooks.some((book) => book.id === question.bookId) && question.bookId !== 'general-trivia' ? (
+                        <option value={question.bookId}>Keep current</option>
+                      ) : null}
+                      <option value="general-trivia">General trivia</option>
+                      {demoBooks.map((book) => (
+                        <option key={book.id} value={book.id}>{book.title}</option>
+                      ))}
+                    </select>
+                    <Button variant="outline" onClick={() => onEdit(question)}>Edit</Button>
+                    <Button variant="ghost" onClick={() => onDelete(question)}>Delete</Button>
+                  </div>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function demoActiveValue(question: Question, demoBooks: Book[]) {
+  if (question.bookId === 'general-trivia') return 'general-trivia'
+  if (demoBooks.some((book) => book.id === question.bookId)) return question.bookId
+  return question.bookId
 }

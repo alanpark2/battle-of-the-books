@@ -8,6 +8,8 @@ import {
   bookReaders,
   booksForMode,
   claimUpdate,
+  demoQuestionsForShelf,
+  isDemoBook,
   readPageCount,
   readerHasBook,
 } from './books.ts'
@@ -63,13 +65,28 @@ describe('bookCreatePayload', () => {
       demoTitle: 'Harry Potter and the Sorcerer\'s Stone',
       demoImageUrl: 'https://example.com/demo.jpg',
     }
+    const idle = { ...BOOKS[1], demoTitle: null }
+    expect(isDemoBook(book)).toBe(true)
+    expect(isDemoBook(idle)).toBe(false)
     expect(bookDisplayTitle(book, 'live')).toBe(BOOKS[0].title)
     expect(bookDisplayTitle(book, 'demo')).toBe('Harry Potter and the Sorcerer\'s Stone')
     expect(bookDisplayImage(book, 'live')).toBe('https://example.com/live.jpg')
     expect(bookDisplayImage(book, 'demo')).toBe('https://example.com/demo.jpg')
-    const [demo] = booksForMode([book], 'demo')
-    expect(demo.title).toBe('Harry Potter and the Sorcerer\'s Stone')
-    expect(demo.imageUrl).toBe('https://example.com/demo.jpg')
+    const demoShelf = booksForMode([book, idle], 'demo')
+    expect(demoShelf).toHaveLength(1)
+    expect(demoShelf[0].title).toBe('Harry Potter and the Sorcerer\'s Stone')
+    expect(demoShelf[0].imageUrl).toBe('https://example.com/demo.jpg')
     expect(booksForMode([book], 'live')[0].title).toBe(BOOKS[0].title)
+    expect(
+      demoQuestionsForShelf(
+        [
+          { bookId: book.id, mode: 'demo' },
+          { bookId: idle.id, mode: 'demo' },
+          { bookId: 'general-trivia', mode: 'demo' },
+          { bookId: book.id, mode: 'live' },
+        ],
+        demoShelf,
+      ).map((question) => question.bookId),
+    ).toEqual([book.id, 'general-trivia'])
   })
 })

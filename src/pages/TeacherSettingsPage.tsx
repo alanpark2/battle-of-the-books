@@ -9,10 +9,11 @@ import { useAuth } from '../lib/auth.tsx'
 import { useQuery } from '../lib/hooks.ts'
 import { readPageCount } from '../lib/books.ts'
 import type { AdultRosterEntry } from '../lib/adultApproval.ts'
-import { bookDisplayImage, bookDisplayTitle } from '../lib/books.ts'
+import { bookDisplayImage, bookDisplayTitle, isDemoBook } from '../lib/books.ts'
 import {
   canOpenProgramSettings,
   listAdultReaders,
+  removeDemoBook,
   saveBookAuthor,
   saveBookCover,
   saveBookFacts,
@@ -88,7 +89,10 @@ function Settings() {
         <div>
           <h2 className="font-display text-3xl">Demo titles and covers</h2>
           <p className="mt-2 max-w-2xl text-sm text-ink/75">
-            Demo mode only. Put familiar titles here (Harry Potter, Charlotte’s Web, and so on) so you can practice the game show without revealing or rewriting this year’s real list. Adult sign-up, live matches, and the live question bank keep using the titles above.
+            Demo mode only uses slots with a demo title. Add a few familiar books (Harry Potter, Charlotte’s Web, and so on), then remove any you do not need. Demo matches and Test Trivia pull only from that shorter list. Adult sign-up and the live tournament keep using the titles above.
+          </p>
+          <p className="mt-2 text-sm text-ink/60">
+            {ordered.filter((book) => isDemoBook(book)).length} demo book{ordered.filter((book) => isDemoBook(book)).length === 1 ? '' : 's'} active
           </p>
         </div>
         <div className="grid gap-3 lg:grid-cols-2">
@@ -191,6 +195,7 @@ function pledgeLabel(adult: AdultRosterEntry) {
 }
 
 function DemoBookSettingsRow({ book }: { book: Book }) {
+  const inDemo = isDemoBook(book)
   const shownTitle = bookDisplayTitle(book, 'demo')
   const shownImage = bookDisplayImage(book, 'demo')
   const [title, setTitle] = useState(book.demoTitle ?? '')
@@ -198,6 +203,7 @@ function DemoBookSettingsRow({ book }: { book: Book }) {
   const [titleError, setTitleError] = useState<string | null>(null)
   const [imageState, setImageState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [imageError, setImageError] = useState<string | null>(null)
+  const [removing, setRemoving] = useState(false)
 
   useEffect(() => {
     setTitle(book.demoTitle ?? '')
@@ -215,6 +221,21 @@ function DemoBookSettingsRow({ book }: { book: Book }) {
     }
   }
 
+  async function removeFromDemo() {
+    setRemoving(true)
+    setTitleError(null)
+    try {
+      await removeDemoBook(book.id)
+      setTitle('')
+      setTitleState('idle')
+    } catch (reason) {
+      setTitleError(reason instanceof Error ? reason.message : 'That demo book could not be removed.')
+      setTitleState('error')
+    } finally {
+      setRemoving(false)
+    }
+  }
+
   async function upload(file: File) {
     setImageState('saving')
     setImageError(null)
@@ -228,23 +249,25 @@ function DemoBookSettingsRow({ book }: { book: Book }) {
   }
 
   return (
-    <article className="rounded-3xl border border-ink/10 bg-white p-4">
+    <article className={`rounded-3xl border p-4 ${inDemo ? 'border-teal/40 bg-white' : 'border-ink/10 bg-white'}`}>
       <div className="flex gap-3">
         <div className="grid h-20 w-14 shrink-0 place-items-center overflow-hidden rounded-md bg-ink/5">
-          {shownImage ? (
+          {shownImage && inDemo ? (
             <BookCover title={shownTitle} imageUrl={shownImage} className="h-20 w-14" />
           ) : (
-            <span className="px-1 text-center text-[10px] uppercase tracking-wide text-ink/40">No cover</span>
+            <span className="px-1 text-center text-[10px] uppercase tracking-wide text-ink/40">{inDemo ? 'No cover' : 'Off'}</span>
           )}
         </div>
         <div className="min-w-0 flex-1 space-y-2">
-          <p className="text-xs uppercase tracking-[0.14em] text-ink/50">Live slot: {book.title}</p>
+          <p className="text-xs uppercase tracking-[0.14em] text-ink/50">
+            Live slot: {book.title} · {inDemo ? 'In demo' : 'Not in demo'}
+          </p>
           <Label htmlFor={`demo-title-${book.id}`}>Demo title</Label>
           <Input
             id={`demo-title-${book.id}`}
             value={title}
             className="h-11"
-            placeholder={book.title}
+            placeholder="Harry Potter and the Sorcerer's Stone"
             onChange={(event) => {
               setTitle(event.target.value)
               if (titleState !== 'idle') setTitleState('idle')
@@ -252,32 +275,39 @@ function DemoBookSettingsRow({ book }: { book: Book }) {
           />
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button className="h-10 w-full sm:w-auto" disabled={titleState === 'saving'} onClick={() => void saveDemoTitle()}>
-              {titleState === 'saving' ? 'Saving…' : 'Save demo title'}
+              {titleState === 'saving' ? 'Saving…' : inDemo ? 'Save demo title' : 'Add to demo'}
             </Button>
+            {inDemo ? (
+              <Button className="h-10 w-full sm:w-auto" variant="outline" disabled={removing} onClick={() => void removeFromDemo()}>
+                {removing ? 'Removing…' : 'Remove from demo'}
+              </Button>
+            ) : null}
           </div>
-          <p className="text-xs text-ink/60">Leave blank to reuse the live title in demo mode.</p>
+          <p className="text-xs text-ink/60">Saving a title puts this slot on the demo shelf. Remove it to shrink the demo list.</p>
           {titleState === 'saved' ? <p role="status" className="text-xs text-teal">Saved for demo mode only.</p> : null}
           {titleState === 'error' && titleError ? <p role="alert" className="text-xs text-coral">{titleError}</p> : null}
-          <div className="space-y-1">
-            <Label htmlFor={`demo-cover-${book.id}`}>Demo cover image</Label>
-            <input
-              id={`demo-cover-${book.id}`}
-              type="file"
-              accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
-              aria-label={`Demo cover image for ${shownTitle}`}
-              disabled={imageState === 'saving'}
-              className="block w-full text-sm file:mr-3 file:rounded-sm file:border-0 file:bg-[#56007f] file:px-3 file:py-2 file:text-sm file:text-white"
-              onChange={(event) => {
-                const file = event.target.files?.[0]
-                event.target.value = ''
-                if (file) void upload(file)
-              }}
-            />
-          </div>
-          {imageState === 'idle' && !shownImage ? <p className="text-xs text-ink/60">JPEG, PNG, or WebP, up to 1.5 MB.</p> : null}
-          {imageState === 'saving' ? <p role="status" className="text-xs text-ink/70">Uploading demo cover…</p> : null}
-          {imageState === 'saved' ? <p role="status" className="text-xs text-teal">Demo cover saved.</p> : null}
-          {imageState === 'error' && imageError ? <p role="alert" className="text-xs text-coral">{imageError}</p> : null}
+          {inDemo ? (
+            <div className="space-y-1">
+              <Label htmlFor={`demo-cover-${book.id}`}>Demo cover image</Label>
+              <input
+                id={`demo-cover-${book.id}`}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                aria-label={`Demo cover image for ${shownTitle}`}
+                disabled={imageState === 'saving'}
+                className="block w-full text-sm file:mr-3 file:rounded-sm file:border-0 file:bg-[#56007f] file:px-3 file:py-2 file:text-sm file:text-white"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  event.target.value = ''
+                  if (file) void upload(file)
+                }}
+              />
+              {imageState === 'idle' && !shownImage ? <p className="text-xs text-ink/60">JPEG, PNG, or WebP, up to 1.5 MB.</p> : null}
+              {imageState === 'saving' ? <p role="status" className="text-xs text-ink/70">Uploading demo cover…</p> : null}
+              {imageState === 'saved' ? <p role="status" className="text-xs text-teal">Demo cover saved.</p> : null}
+              {imageState === 'error' && imageError ? <p role="alert" className="text-xs text-coral">{imageError}</p> : null}
+            </div>
+          ) : null}
         </div>
       </div>
     </article>
