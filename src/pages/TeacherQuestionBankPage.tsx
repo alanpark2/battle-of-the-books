@@ -3,12 +3,15 @@ import { Link } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Textarea } from '@/components/ui/textarea'
 import { BookCover } from '../components/BookCover.tsx'
 import { TeacherGate } from '../components/TeacherGate.tsx'
 import { useAuth } from '../lib/auth.tsx'
+import { parseDemoQuestionBank } from '../lib/demoQuestionImport.ts'
 import { useQuery } from '../lib/hooks.ts'
-import { assignDemoQuestions, canOpenProgramSettings } from '../lib/programSettings.ts'
+import { assignDemoQuestions, canOpenProgramSettings, importDemoQuestions } from '../lib/programSettings.ts'
 import { firebaseConfigured, store } from '../lib/store.ts'
 import type { Book, DemoBook, Question } from '../types.ts'
 
@@ -27,9 +30,13 @@ function Bank() {
   const questions = useQuery<Question>('questions', [])
   const [editing, setEditing] = useState<Question | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [bulkBookId, setBulkBookId] = useState('general-trivia')
   const [assigning, setAssigning] = useState(false)
+  const [importText, setImportText] = useState('')
+  const [importBookId, setImportBookId] = useState('general-trivia')
+  const [importing, setImporting] = useState(false)
 
   const orderedBooks = useMemo(
     () => books.data.slice().sort((a, b) => a.orderIndex - b.orderIndex),
@@ -124,6 +131,7 @@ function Bank() {
     if (!selected.size) return
     setAssigning(true)
     setError(null)
+    setMessage(null)
     try {
       await assignDemoQuestions([...selected], bulkBookId)
       setSelected(new Set())
@@ -131,6 +139,27 @@ function Bank() {
       setError(reason instanceof Error ? reason.message : 'Those questions could not be assigned.')
     } finally {
       setAssigning(false)
+    }
+  }
+
+  async function importBank() {
+    const parsed = parseDemoQuestionBank(importText)
+    if (parsed.error) {
+      setError(parsed.error)
+      setMessage(null)
+      return
+    }
+    setImporting(true)
+    setError(null)
+    setMessage(null)
+    try {
+      const created = await importDemoQuestions(importBookId, parsed.rows)
+      setImportText('')
+      setMessage(`Added ${created} demo question${created === 1 ? '' : 's'} to the bank.`)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'That trivia bank could not be imported.')
+    } finally {
+      setImporting(false)
     }
   }
 
@@ -180,6 +209,7 @@ function Bank() {
         </p>
       </div>
       {error ? <p role="alert" className="text-sm text-coral">{error}</p> : null}
+      {message ? <p role="status" className="text-sm text-teal">{message}</p> : null}
 
       <Tabs defaultValue="demo">
         <TabsList>
@@ -188,6 +218,46 @@ function Bank() {
         </TabsList>
 
         <TabsContent value="demo" className="space-y-8">
+          <section className="space-y-3 rounded-2xl border border-ink/10 bg-white p-4">
+            <div>
+              <h2 className="font-display text-3xl leading-tight">Paste a demo trivia bank</h2>
+              <p className="mt-1 text-sm text-ink/70">
+                Chromebooks on Test Trivia are capped at 30 questions each. Paste a larger bank here—one
+                {' '}<code className="text-xs">question | answer</code> per line, or question and answer on two lines with a blank line between pairs.
+                Optional difficulty: <code className="text-xs">easy | question | answer</code>.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-[minmax(12rem,16rem)_1fr]">
+              <div className="space-y-1">
+                <Label htmlFor="import-book">File under</Label>
+                <select
+                  id="import-book"
+                  value={importBookId}
+                  onChange={(event) => setImportBookId(event.target.value)}
+                  className="h-11 w-full rounded-lg border border-input bg-transparent px-3"
+                >
+                  <option value="general-trivia">General trivia</option>
+                  {demoBooks.map((book) => (
+                    <option key={book.id} value={book.id}>{book.title}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1 sm:col-span-1">
+                <Label htmlFor="import-bank">Trivia bank</Label>
+                <Textarea
+                  id="import-bank"
+                  value={importText}
+                  onChange={(event) => setImportText(event.target.value)}
+                  rows={8}
+                  placeholder={'What house is Harry sorted into? | Gryffindor\nWho is Harry\'s owl? | Hedwig | easy'}
+                />
+              </div>
+            </div>
+            <Button className="h-11" disabled={!importText.trim() || importing} onClick={() => void importBank()}>
+              {importing ? 'Importing…' : 'Add to demo bank'}
+            </Button>
+          </section>
+
           {demoBooks.length === 0 ? (
             <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">
               No demo books yet. Open <Link className="underline-offset-4 hover:underline" to="/teachers/settings">Settings</Link> and add books to the demo shelf.
@@ -280,7 +350,7 @@ function Bank() {
           })}
 
           {!questions.loading && demoQuestions.length === 0 ? (
-            <p className="text-sm text-ink/70">No demo questions yet. Use Test Trivia or seed questions from the host console.</p>
+            <p className="text-sm text-ink/70">No demo questions yet. Paste a bank above, use Test Trivia, or seed from the host console.</p>
           ) : null}
         </TabsContent>
 

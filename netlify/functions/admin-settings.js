@@ -206,6 +206,61 @@ async function assignDemoQuestions(body) {
   return json(200, { ok: true, updated: writes.length })
 }
 
+async function importDemoQuestions(body, owner) {
+  const bookId = String(body.bookId || 'general-trivia')
+  const bookTitle = String(body.bookTitle || '').trim() || 'General Trivia'
+  const authorName = String(body.authorName || '').trim().slice(0, 80) || 'Demo bank'
+  const rows = Array.isArray(body.questions) ? body.questions : []
+  if (!rows.length) return json(400, { error: 'Paste at least one question and answer.' })
+  if (rows.length > 200) return json(400, { error: 'Import up to 200 questions at a time.' })
+  if (bookId !== 'general-trivia' && !BOOK_ID.test(bookId)) return json(400, { error: 'That demo book is not on the shelf.' })
+  if (bookTitle.length > 120) return json(400, { error: 'That demo book needs a title.' })
+  const db = getDb()
+  if (bookId !== 'general-trivia') {
+    const bookSnap = await db.collection('demoBooks').doc(bookId).get()
+    if (!bookSnap.exists) return json(404, { error: 'Add that book to the demo shelf before importing questions.' })
+  }
+  const now = Date.now()
+  let batch = db.batch()
+  let count = 0
+  let created = 0
+  for (const row of rows) {
+    const question = String(row?.question || '').trim()
+    const answer = String(row?.answer || '').trim()
+    const difficulty = String(row?.difficulty || 'regular')
+    if (!question || question.length > 800 || !answer || answer.length > 400) {
+      return json(400, { error: 'Keep each question and answer within the length limit.' })
+    }
+    if (!['easy', 'regular', 'difficult'].includes(difficulty)) {
+      return json(400, { error: 'Difficulty must be easy, regular, or difficult.' })
+    }
+    const ref = db.collection('questions').doc()
+    batch.set(ref, {
+      id: ref.id,
+      bookId,
+      bookTitle: bookId === 'general-trivia' ? 'General Trivia' : bookTitle,
+      authorUid: owner.uid,
+      authorName,
+      question,
+      answer,
+      difficulty,
+      mode: 'demo',
+      usedInTournament: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+    count += 1
+    created += 1
+    if (count === 400) {
+      await batch.commit()
+      batch = db.batch()
+      count = 0
+    }
+  }
+  if (count) await batch.commit()
+  return json(200, { ok: true, created })
+}
+
 async function migrateDemoShelf() {
   const db = getDb()
   const live = await db.collection('books').get()
@@ -317,6 +372,7 @@ export async function handler(event) {
     if (body.action === 'updateDemoBook') return await updateDemoBook(body)
     if (body.action === 'removeDemoBook') return await removeDemoBook(body)
     if (body.action === 'assignDemoQuestions') return await assignDemoQuestions(body)
+    if (body.action === 'importDemoQuestions') return await importDemoQuestions(body, owner.decoded)
     if (body.action === 'migrateDemoShelf') return await migrateDemoShelf()
     if (body.action === 'bookFacts') return await setBookFacts(body)
     if (body.action === 'bookImage') return await setBookImage(body)

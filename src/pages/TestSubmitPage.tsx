@@ -88,6 +88,7 @@ export function TestSubmitPage() {
       <h1 className="font-display text-5xl">Drop in a practice question</h1>
       <p className="text-ink/75">
         Library club submissions stay marked <strong>demo</strong>. They never land in the live 22-book bank the tournament will use.
+        Each Chromebook can add up to 30 practice questions here. To load a larger trivia bank, the program owner can paste questions on the Question bank page.
       </p>
       <div className="space-y-2">
         <Label htmlFor="club-name">Your name</Label>

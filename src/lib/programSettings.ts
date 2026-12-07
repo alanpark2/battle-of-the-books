@@ -2,6 +2,7 @@ import { getAuth } from 'firebase/auth'
 import { adultRosterEntry, compareAdultReaders, type AdultRosterEntry } from './adultApproval.ts'
 import { demoBookIdFromTitle } from './books.ts'
 import { prepareCover } from './coverFile.ts'
+import type { ParsedDemoQuestion } from './demoQuestionImport.ts'
 import { retitlePhaseState, retitleSecret } from './bookTitleSync.ts'
 import { firebaseApp, store } from './store.ts'
 import type { Book, DemoBook, Match, Mode, Question, Teacher } from '../types.ts'
@@ -31,7 +32,11 @@ async function postAdmin(body: Record<string, unknown>) {
     },
     body: JSON.stringify(body),
   })
-  const payload = (await response.json().catch(() => ({}))) as { error?: string; adults?: unknown }
+  const payload = (await response.json().catch(() => ({}))) as {
+    error?: string
+    adults?: unknown
+    created?: number
+  }
   if (!response.ok) throw new Error(payload.error || 'That setting did not save.')
   return payload
 }
@@ -210,6 +215,46 @@ export async function assignDemoQuestions(questionIds: string[], bookId: string)
     if (question.answer.trim() === question.bookTitle.trim()) fields.answer = bookTitle
     await store.patch('questions', id, fields)
   }
+}
+
+/** Owner bulk import for the demo question bank (bypasses the Chromebook 30-question cap). */
+export async function importDemoQuestions(bookId: string, rows: ParsedDemoQuestion[]) {
+  if (!rows.length) return 0
+  const now = Date.now()
+  let bookTitle = 'General Trivia'
+  if (bookId !== 'general-trivia') {
+    const book = await store.getDoc<DemoBook>('demoBooks', bookId)
+    if (!book) throw new Error('Add that book to the demo shelf before importing questions.')
+    bookTitle = book.title
+  }
+  if (store.kind === 'firebase') {
+    const payload = await postAdmin({
+      action: 'importDemoQuestions',
+      bookId,
+      bookTitle,
+      authorName: 'Demo bank',
+      questions: rows,
+    })
+    return typeof payload.created === 'number' ? payload.created : rows.length
+  }
+  for (const row of rows) {
+    const id = crypto.randomUUID()
+    await store.save('questions', {
+      id,
+      bookId,
+      bookTitle,
+      authorUid: 'demo-bank',
+      authorName: 'Demo bank',
+      question: row.question,
+      answer: row.answer,
+      difficulty: row.difficulty,
+      mode: 'demo',
+      usedInTournament: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  }
+  return rows.length
 }
 
 export async function saveDemoBookCover(bookId: string, file: File) {
