@@ -1,4 +1,4 @@
-import type { Book, Mode } from '../types.ts'
+import type { Book, DemoBook, Mode } from '../types.ts'
 
 export const BOOKS: Book[] = [
   ['wonder', 'Wonder', 'R.J. Palacio'],
@@ -83,39 +83,27 @@ export function claimUpdate(book: ClaimSource, teacher: { uid: string; name: str
   return fields
 }
 
-/** A slot is in the demo shelf only when it has an explicit demo title. */
-export function isDemoBook(book: Pick<Book, 'demoTitle'>) {
-  return Boolean(book.demoTitle?.trim())
-}
-
-/** Title shown for a mode. Demo can override without changing the live shelf. */
-export function bookDisplayTitle(book: Pick<Book, 'title' | 'demoTitle'>, mode: Mode = 'live') {
-  if (mode === 'demo') {
-    const demo = book.demoTitle?.trim()
-    if (demo) return demo
+/** Project a demo shelf entry into the Book shape game surfaces already expect. */
+export function demoBookAsBook(book: DemoBook): Book {
+  return {
+    id: book.id,
+    title: book.title,
+    author: book.author,
+    orderIndex: book.orderIndex,
+    claimedByUid: null,
+    claimedByName: null,
+    questionCount: 0,
+    imageUrl: book.imageUrl ?? null,
   }
-  return book.title
 }
 
-/** Cover shown for a mode. Demo can override without changing the live shelf. */
-export function bookDisplayImage(book: Pick<Book, 'imageUrl' | 'demoImageUrl'>, mode: Mode = 'live') {
-  if (mode === 'demo' && book.demoImageUrl) return book.demoImageUrl
-  return book.imageUrl ?? null
-}
-
-/**
- * Shelf for a mode. Demo returns only slots with a demo title, with overlays applied
- * as title/imageUrl. Live returns the full tournament shelf.
- */
-export function booksForMode(books: Book[], mode: Mode): Book[] {
-  if (mode !== 'demo') return books
-  return books
-    .filter((book) => isDemoBook(book))
-    .map((book) => ({
-      ...book,
-      title: bookDisplayTitle(book, 'demo'),
-      imageUrl: bookDisplayImage(book, 'demo'),
-    }))
+/** Live tournament uses `books`; demo mode uses the separate `demoBooks` shelf. */
+export function booksForMode(liveBooks: Book[], demoBooks: DemoBook[], mode: Mode): Book[] {
+  if (mode !== 'demo') return liveBooks
+  return demoBooks
+    .slice()
+    .sort((a, b) => a.orderIndex - b.orderIndex || a.title.localeCompare(b.title))
+    .map(demoBookAsBook)
 }
 
 /** Demo questions that belong to an active demo book (or general trivia). */
@@ -123,6 +111,17 @@ export function demoQuestionsForShelf<T extends { bookId: string; mode: Mode }>(
   const active = new Set(demoBooks.map((book) => book.id))
   active.add('general-trivia')
   return questions.filter((question) => question.mode === 'demo' && active.has(question.bookId))
+}
+
+export function demoBookIdFromTitle(title: string) {
+  const slug = title
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 28)
+  const suffix = Math.random().toString(36).slice(2, 6)
+  return `demo-${slug || 'book'}-${suffix}`.slice(0, 40)
 }
 
 export function bookDetailsLine(book: { pages?: number | null; genre?: string | null }) {

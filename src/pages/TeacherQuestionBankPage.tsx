@@ -7,11 +7,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BookCover } from '../components/BookCover.tsx'
 import { TeacherGate } from '../components/TeacherGate.tsx'
 import { useAuth } from '../lib/auth.tsx'
-import { booksForMode, isDemoBook } from '../lib/books.ts'
 import { useQuery } from '../lib/hooks.ts'
 import { assignDemoQuestions, canOpenProgramSettings } from '../lib/programSettings.ts'
 import { firebaseConfigured, store } from '../lib/store.ts'
-import type { Book, Question } from '../types.ts'
+import type { Book, DemoBook, Question } from '../types.ts'
 
 export function TeacherQuestionBankPage() {
   return (
@@ -24,6 +23,7 @@ export function TeacherQuestionBankPage() {
 function Bank() {
   const auth = useAuth()
   const books = useQuery<Book>('books', [])
+  const demoBooksQuery = useQuery<DemoBook>('demoBooks', [])
   const questions = useQuery<Question>('questions', [])
   const [editing, setEditing] = useState<Question | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -35,7 +35,10 @@ function Bank() {
     () => books.data.slice().sort((a, b) => a.orderIndex - b.orderIndex),
     [books.data],
   )
-  const demoBooks = useMemo(() => booksForMode(orderedBooks, 'demo'), [orderedBooks])
+  const demoBooks = useMemo(
+    () => demoBooksQuery.data.slice().sort((a, b) => a.orderIndex - b.orderIndex || a.title.localeCompare(b.title)),
+    [demoBooksQuery.data],
+  )
   const liveQuestions = useMemo(
     () => questions.data.filter((question) => question.mode === 'live'),
     [questions.data],
@@ -168,10 +171,10 @@ function Bank() {
         <p className="mt-3 text-sm uppercase tracking-[0.18em] text-teal">Program owner</p>
         <h1 className="font-display text-5xl">Question bank</h1>
         <p className="mt-2 max-w-2xl text-ink/75">
-          Review live tournament questions, or manage the demo pool: assign uploaded practice questions onto the demo books you kept.
+          Live tournament questions stay on the live shelf. Demo questions are assigned only onto the separate demo shelf.
         </p>
         <p className="mt-2 text-sm text-ink/60">
-          {questions.loading
+          {questions.loading || demoBooksQuery.loading
             ? 'Loading questions…'
             : `${liveQuestions.length} live · ${demoQuestions.length} demo · ${demoBooks.length} demo book${demoBooks.length === 1 ? '' : 's'}`}
         </p>
@@ -187,7 +190,7 @@ function Bank() {
         <TabsContent value="demo" className="space-y-8">
           {demoBooks.length === 0 ? (
             <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">
-              No demo books yet. Open <Link className="underline-offset-4 hover:underline" to="/teachers/settings">Settings</Link> and add a few demo titles first.
+              No demo books yet. Open <Link className="underline-offset-4 hover:underline" to="/teachers/settings">Settings</Link> and add books to the demo shelf.
             </p>
           ) : (
             <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-ink/10 bg-white p-4">
@@ -217,7 +220,7 @@ function Bank() {
           {unassignedDemo.length > 0 ? (
             <DemoQuestionGroup
               title="Needs a demo book"
-              subtitle="These demo questions still point at slots that are not on the demo shelf."
+              subtitle="These practice questions are not on the current demo shelf yet."
               rows={unassignedDemo}
               demoBooks={demoBooks}
               selected={selected}
@@ -254,12 +257,11 @@ function Bank() {
 
           {demoBooks.map((book) => {
             const rows = demoByBook.get(book.id) ?? []
-            const liveTitle = orderedBooks.find((item) => item.id === book.id)?.title ?? book.title
             return (
               <DemoQuestionGroup
                 key={book.id}
                 title={book.title}
-                subtitle={liveTitle === book.title ? undefined : `Live shelf still says “${liveTitle}”.`}
+                subtitle={book.author}
                 cover={<BookCover title={book.title} imageUrl={book.imageUrl} className="h-16 w-12" />}
                 rows={rows}
                 demoBooks={demoBooks}
@@ -293,7 +295,6 @@ function Bank() {
                     <p className="text-xs uppercase tracking-[0.16em] text-ink/50">{book.author}</p>
                     <h2 className="font-display text-3xl leading-tight">{book.title}</h2>
                     <p className="mt-1 text-sm text-ink/60">{rows.length} question{rows.length === 1 ? '' : 's'}</p>
-                    {isDemoBook(book) ? <p className="mt-1 text-xs text-teal">Also has a demo title: {book.demoTitle}</p> : null}
                   </div>
                 </div>
                 {rows.length === 0 ? (
@@ -395,7 +396,7 @@ function DemoQuestionGroup({
   subtitle?: string
   cover?: ReactNode
   rows: Question[]
-  demoBooks: Book[]
+  demoBooks: DemoBook[]
   selected: Set<string>
   editing: Question | null
   onToggle: (id: string, checked: boolean) => void
@@ -507,7 +508,7 @@ function DemoQuestionGroup({
   )
 }
 
-function demoActiveValue(question: Question, demoBooks: Book[]) {
+function demoActiveValue(question: Question, demoBooks: DemoBook[]) {
   if (question.bookId === 'general-trivia') return 'general-trivia'
   if (demoBooks.some((book) => book.id === question.bookId)) return question.bookId
   return question.bookId

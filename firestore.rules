@@ -58,8 +58,16 @@ service cloud.firestore {
         && (!('imageUrl' in data) || data.imageUrl == null || (data.imageUrl is string && data.imageUrl.size() > 0 && data.imageUrl.size() <= 900000))
         && (!('pages' in data) || data.pages == null || (data.pages is int && data.pages >= 1 && data.pages <= 5000))
         && (!('genre' in data) || data.genre == null || (data.genre is string && data.genre.size() >= 1 && data.genre.size() <= 40))
-        && (!('demoTitle' in data) || data.demoTitle == null || (data.demoTitle is string && data.demoTitle.size() >= 1 && data.demoTitle.size() <= 120))
-        && (!('demoImageUrl' in data) || data.demoImageUrl == null || (data.demoImageUrl is string && data.demoImageUrl.size() > 0 && data.demoImageUrl.size() <= 900000));
+        // Legacy overlay fields may still exist as null after migration to demoBooks.
+        && (!('demoTitle' in data) || data.demoTitle == null)
+        && (!('demoImageUrl' in data) || data.demoImageUrl == null);
+    }
+    function demoBookShape(data) {
+      return data.keys().hasOnly(['id', 'title', 'author', 'orderIndex', 'imageUrl'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 80
+        && data.orderIndex is number && data.orderIndex >= 0 && data.orderIndex <= 500
+        && (!('imageUrl' in data) || data.imageUrl == null || (data.imageUrl is string && data.imageUrl.size() > 0 && data.imageUrl.size() <= 900000));
     }
     function readersChangeOk() {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
@@ -174,6 +182,11 @@ service cloud.firestore {
         && request.resource.data.get('demoTitle', null) == resource.data.get('demoTitle', null)
         && request.resource.data.get('demoImageUrl', null) == resource.data.get('demoImageUrl', null);
       allow delete: if isTeacher();
+    }
+
+    match /demoBooks/{id} {
+      allow read: if true;
+      allow create, update, delete: if false;
     }
 
     match /adminConfig/{id} {

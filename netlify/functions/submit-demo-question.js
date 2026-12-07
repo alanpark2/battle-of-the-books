@@ -1,30 +1,6 @@
 import { getAuth, getDb } from './lib/firebaseAdmin.js'
 
-const BOOKS = {
-  wonder: 'Wonder',
-  holes: 'Holes',
-  'the-giver': 'The Giver',
-  'number-the-stars': 'Number the Stars',
-  hatchet: 'Hatchet',
-  'lightning-thief': 'The Lightning Thief',
-  'sorcerers-stone': "Harry Potter and the Sorcerer's Stone",
-  watsons: 'The Watsons Go to Birmingham — 1963',
-  esperanza: 'Esperanza Rising',
-  'bud-not-buddy': 'Bud, Not Buddy',
-  'winn-dixie': 'Because of Winn-Dixie',
-  ivan: 'The One and Only Ivan',
-  refugee: 'Refugee',
-  restart: 'Restart',
-  'fish-in-a-tree': 'Fish in a Tree',
-  'out-of-my-mind': 'Out of My Mind',
-  wrinkle: 'A Wrinkle in Time',
-  westing: 'The Westing Game',
-  terabithia: 'Bridge to Terabithia',
-  'charlottes-web': "Charlotte's Web",
-  frindle: 'Frindle',
-  narnia: 'The Lion, the Witch and the Wardrobe',
-  'general-trivia': 'General Trivia',
-}
+const BOOK_ID = /^[a-z0-9-]{1,40}$/
 
 function json(statusCode, body) {
   return {
@@ -55,18 +31,17 @@ export async function handler(event) {
     return json(400, { error: 'Keep the question and answer within the length limit.' })
   }
   if (!['easy', 'regular', 'difficult'].includes(difficulty)) return json(400, { error: 'Pick a difficulty.' })
-  if (bookId !== 'general-trivia' && !BOOKS[bookId]) return json(400, { error: 'Pick a book from the list.' })
+  if (bookId !== 'general-trivia' && !BOOK_ID.test(bookId)) return json(400, { error: 'Pick a book from the demo list.' })
 
   try {
     const decoded = await getAuth().verifyIdToken(idToken)
     const db = getDb()
-    let bookTitle = bookId === 'general-trivia' ? 'General Trivia' : BOOKS[bookId]
+    let bookTitle = 'General Trivia'
     if (bookId !== 'general-trivia') {
-      const bookSnap = await db.collection('books').doc(bookId).get()
-      const liveTitle = bookSnap.exists ? String(bookSnap.get('title') || '').trim() : ''
-      const demoTitle = bookSnap.exists ? String(bookSnap.get('demoTitle') || '').trim() : ''
-      if (demoTitle) bookTitle = demoTitle
-      else if (liveTitle) bookTitle = liveTitle
+      const bookSnap = await db.collection('demoBooks').doc(bookId).get()
+      if (!bookSnap.exists) return json(400, { error: 'Pick a book from the demo list.' })
+      bookTitle = String(bookSnap.get('title') || '').trim()
+      if (!bookTitle) return json(400, { error: 'Pick a book from the demo list.' })
     }
     const existing = await db.collection('questions').where('authorUid', '==', decoded.uid).limit(31).get()
     if (existing.size >= 30) return json(429, { error: 'This Chromebook has already added 30 demo questions.' })

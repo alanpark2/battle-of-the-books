@@ -8,7 +8,7 @@ import { booksForMode } from '../lib/books.ts'
 import { MINIGAME_LABEL } from '../lib/constants.ts'
 import { useCountdown, useDoc, useQuery } from '../lib/hooks.ts'
 import { isMuted, playFanfare, playReveal, playTick, playWheel, resumeAudio, setMuted } from '../lib/sounds.ts'
-import type { Book, Match, SessionDoc, Team } from '../types.ts'
+import type { Book, DemoBook, Match, SessionDoc, Team } from '../types.ts'
 
 export function DisplayPage() {
   const session = useDoc<SessionDoc>('session', 'live')
@@ -16,6 +16,7 @@ export function DisplayPage() {
   const matches = useQuery<Match>('matches', [{ field: 'mode', value: mode }])
   const teams = useQuery<Team>('teams', [{ field: 'mode', value: mode }])
   const books = useQuery<Book>('books', [])
+  const demoBooks = useQuery<DemoBook>('demoBooks', [])
   const active = matches.data.find((match) => match.id === session.data?.activeMatchId) ?? null
   const [victory, setVictory] = useState(false)
   const [muted, setMutedState] = useState(isMuted())
@@ -97,7 +98,7 @@ export function DisplayPage() {
           </div>
         </div>
       ) : null}
-      {!victory && showingMatch && active ? <MatchStage match={active} teams={teams.data} books={booksForMode(books.data, mode)} remaining={remaining} /> : null}
+      {!victory && showingMatch && active ? <MatchStage match={active} teams={teams.data} books={booksForMode(books.data, demoBooks.data, mode)} remaining={remaining} /> : null}
       {!victory && !showingMatch ? (
         <div className="px-6 py-10">
           <p className="text-sm uppercase tracking-[0.22em] text-gold">Battle of the Books · {mode}</p>

@@ -15,7 +15,7 @@ import { makeRoomCode } from '../lib/pick.ts'
 import { firebaseConfigured, store } from '../lib/store.ts'
 import { useDoc, useQuery } from '../lib/hooks.ts'
 import { MINIGAME_LABEL, QUESTION_GOAL } from '../lib/constants.ts'
-import type { Book, Match, Mode, Question, SessionDoc, Team } from '../types.ts'
+import type { Book, DemoBook, Match, Mode, Question, SessionDoc, Team } from '../types.ts'
 
 export function HostPage() {
   if (firebaseConfigured) {
@@ -40,7 +40,8 @@ function Console() {
   const matches = useQuery<Match>('matches', [{ field: 'mode', value: mode }])
   const teams = useQuery<Team>('teams', [{ field: 'mode', value: mode }])
   const books = useQuery<Book>('books', [])
-  const shelf = booksForMode(books.data, mode)
+  const demoBooks = useQuery<DemoBook>('demoBooks', [])
+  const shelf = booksForMode(books.data, demoBooks.data, mode)
   const [bank, setBank] = useState<Question[]>([])
   const [bankNote, setBankNote] = useState<string | null>(null)
   const [actLength, setActLength] = useState<6 | 7 | 8>(7)
@@ -310,7 +311,7 @@ function Console() {
         <Tabs defaultValue="bracket">
           <TabsList>
             <TabsTrigger value="bracket">Bracket</TabsTrigger>
-            <TabsTrigger value="books">22 books</TabsTrigger>
+            <TabsTrigger value="books">{mode === 'demo' ? 'Demo books' : '22 books'}</TabsTrigger>
             <TabsTrigger value="teams">Teams</TabsTrigger>
             <TabsTrigger value="bank">Question bank</TabsTrigger>
           </TabsList>
@@ -332,10 +333,20 @@ function Console() {
             </div>
             <BracketBoard matches={matches.data} teams={teams.data} />
           </TabsContent>
-          <TabsContent value="books" className="grid gap-3 md:grid-cols-2">
-            {shelf.slice().sort((a, b) => a.orderIndex - b.orderIndex).map((book) => (
-              <BookEditor key={book.id} book={book} />
-            ))}
+          <TabsContent value="books" className="space-y-3">
+            {mode === 'demo' ? (
+              <p className="text-sm text-ink/70">
+                Demo books come from the separate demo shelf in <Link className="underline-offset-4 hover:underline" to="/teachers/settings">Settings</Link>. They are not linked to the live tournament list.
+              </p>
+            ) : null}
+            {mode === 'demo' && shelf.length === 0 ? (
+              <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">No demo books yet. Add some in Settings.</p>
+            ) : null}
+            <div className="grid gap-3 md:grid-cols-2">
+              {shelf.slice().sort((a, b) => a.orderIndex - b.orderIndex).map((book) => (
+                <BookEditor key={book.id} book={book} editable={mode === 'live'} />
+              ))}
+            </div>
           </TabsContent>
           <TabsContent value="teams" className="space-y-2">
             {teams.data.slice().sort((a, b) => a.seed - b.seed).map((team) => (
@@ -427,7 +438,7 @@ function readerLine(book: Book) {
   return readers.length ? `Reading: ${readers.map((reader) => reader.name).join(', ')}` : 'Unclaimed'
 }
 
-function BookEditor({ book }: { book: Book }) {
+function BookEditor({ book, editable }: { book: Book; editable: boolean }) {
   const [author, setAuthor] = useState(book.author)
   useEffect(() => {
     setAuthor(book.author)
@@ -438,8 +449,12 @@ function BookEditor({ book }: { book: Book }) {
         <BookCover title={book.title} imageUrl={book.imageUrl} className="h-14 w-10" />
         <h3 className="font-display text-2xl leading-tight">{book.title}</h3>
       </div>
-      <Input value={author} onChange={(event) => setAuthor(event.target.value)} onBlur={() => void store.patch('books', book.id, { author })} className="mt-2 h-10" aria-label={`${book.title} author`} />
-      <p className="mt-2 text-xs text-ink/60">{readerLine(book)} · {book.questionCount}/20</p>
+      {editable ? (
+        <Input value={author} onChange={(event) => setAuthor(event.target.value)} onBlur={() => void store.patch('books', book.id, { author })} className="mt-2 h-10" aria-label={`${book.title} author`} />
+      ) : (
+        <p className="mt-2 text-sm text-ink/70">{book.author}</p>
+      )}
+      <p className="mt-2 text-xs text-ink/60">{editable ? `${readerLine(book)} · ${book.questionCount}/20` : 'Demo shelf'}</p>
     </div>
   )
 }

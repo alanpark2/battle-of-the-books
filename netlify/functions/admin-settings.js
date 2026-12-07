@@ -128,32 +128,51 @@ async function renameBook(body) {
   return json(200, { ok: true })
 }
 
-async function renameDemoBook(body) {
+async function createDemoBook(body) {
+  const id = String(body.id || '')
+  const title = String(body.title || '').trim()
+  const author = String(body.author || '').trim() || 'Demo shelf'
+  const orderIndex = Number(body.orderIndex)
+  if (!BOOK_ID.test(id)) return json(400, { error: 'That demo book id is not valid.' })
+  if (!title) return json(400, { error: 'Type a demo title before adding the book.' })
+  if (title.length > 120) return json(400, { error: 'Keep the title under 120 characters.' })
+  if (author.length > 80) return json(400, { error: 'Keep the author under 80 characters.' })
+  if (!Number.isFinite(orderIndex) || orderIndex < 0 || orderIndex > 500) {
+    return json(400, { error: 'That demo shelf order could not be saved.' })
+  }
+  const db = getDb()
+  const bookRef = db.collection('demoBooks').doc(id)
+  if ((await bookRef.get()).exists) return json(409, { error: 'That demo book already exists.' })
+  await bookRef.set({ id, title, author, orderIndex, imageUrl: null })
+  return json(200, { ok: true, id })
+}
+
+async function updateDemoBook(body) {
   const bookId = String(body.bookId || '')
   const title = String(body.title || '').trim()
-  if (!BOOK_ID.test(bookId)) return json(400, { error: 'That book is not on the shelf.' })
-  if (!title) return json(400, { error: 'Type a demo title, or remove this slot from demo.' })
+  const author = String(body.author || '').trim() || 'Demo shelf'
+  if (!BOOK_ID.test(bookId)) return json(400, { error: 'That demo book is not on the shelf.' })
+  if (!title) return json(400, { error: 'Type a demo title before saving.' })
   if (title.length > 120) return json(400, { error: 'Keep the title under 120 characters.' })
+  if (author.length > 80) return json(400, { error: 'Keep the author under 80 characters.' })
   const db = getDb()
-  const bookRef = db.collection('books').doc(bookId)
+  const bookRef = db.collection('demoBooks').doc(bookId)
   const bookSnap = await bookRef.get()
-  if (!bookSnap.exists) return json(404, { error: 'That book is not on the shelf.' })
-  const previousDemo = String(bookSnap.get('demoTitle') || '').trim()
-  const previous = previousDemo || String(bookSnap.get('title') || '')
-  if (previousDemo === title) return json(200, { ok: true })
-  await retitleModeQuestionsAndMatches(db, bookId, previous, title, 'demo')
-  await bookRef.update({ demoTitle: title })
+  if (!bookSnap.exists) return json(404, { error: 'That demo book is not on the shelf.' })
+  const previous = String(bookSnap.get('title') || '')
+  if (previous !== title) await retitleModeQuestionsAndMatches(db, bookId, previous, title, 'demo')
+  await bookRef.update({ title, author })
   return json(200, { ok: true })
 }
 
 async function removeDemoBook(body) {
   const bookId = String(body.bookId || '')
-  if (!BOOK_ID.test(bookId)) return json(400, { error: 'That book is not on the shelf.' })
+  if (!BOOK_ID.test(bookId)) return json(400, { error: 'That demo book is not on the shelf.' })
   const db = getDb()
-  const bookRef = db.collection('books').doc(bookId)
+  const bookRef = db.collection('demoBooks').doc(bookId)
   const bookSnap = await bookRef.get()
-  if (!bookSnap.exists) return json(404, { error: 'That book is not on the shelf.' })
-  await bookRef.update({ demoTitle: null, demoImageUrl: null })
+  if (!bookSnap.exists) return json(200, { ok: true })
+  await bookRef.delete()
   return json(200, { ok: true })
 }
 
@@ -163,14 +182,12 @@ async function assignDemoQuestions(body) {
   const questionIds = Array.isArray(body.questionIds) ? body.questionIds.map((id) => String(id || '')).filter(Boolean) : []
   if (!questionIds.length) return json(400, { error: 'Pick at least one question to assign.' })
   if (questionIds.length > 200) return json(400, { error: 'Assign up to 200 questions at a time.' })
-  if (bookId !== 'general-trivia' && !BOOK_ID.test(bookId)) return json(400, { error: 'That book is not on the shelf.' })
+  if (bookId !== 'general-trivia' && !BOOK_ID.test(bookId)) return json(400, { error: 'That demo book is not on the shelf.' })
   if (!bookTitle || bookTitle.length > 120) return json(400, { error: 'That demo book needs a title.' })
   const db = getDb()
   if (bookId !== 'general-trivia') {
-    const bookSnap = await db.collection('books').doc(bookId).get()
-    if (!bookSnap.exists) return json(404, { error: 'That book is not on the shelf.' })
-    const demoTitle = String(bookSnap.get('demoTitle') || '').trim()
-    if (!demoTitle) return json(400, { error: 'Add that book to the demo shelf before assigning questions.' })
+    const bookSnap = await db.collection('demoBooks').doc(bookId).get()
+    if (!bookSnap.exists) return json(404, { error: 'Add that book to the demo shelf before assigning questions.' })
   }
   const now = Date.now()
   const writes = []
@@ -187,6 +204,29 @@ async function assignDemoQuestions(body) {
   }
   await commitUpdates(db, writes)
   return json(200, { ok: true, updated: writes.length })
+}
+
+async function migrateDemoShelf() {
+  const db = getDb()
+  const live = await db.collection('books').get()
+  let created = 0
+  for (const item of live.docs) {
+    const title = String(item.get('demoTitle') || '').trim()
+    if (!title) continue
+    const demoRef = db.collection('demoBooks').doc(item.id)
+    if (!(await demoRef.get()).exists) {
+      await demoRef.set({
+        id: item.id,
+        title,
+        author: String(item.get('author') || 'Demo shelf').slice(0, 80) || 'Demo shelf',
+        orderIndex: Number(item.get('orderIndex') || 0),
+        imageUrl: item.get('demoImageUrl') || null,
+      })
+      created += 1
+    }
+    await item.ref.update({ demoTitle: null, demoImageUrl: null })
+  }
+  return json(200, { ok: true, created })
 }
 
 async function uploadCover(bookId, image, { demo = false } = {}) {
@@ -231,7 +271,7 @@ async function setBookFacts(body) {
   return json(200, { ok: true })
 }
 
-async function setBookImage(body, { demo = false } = {}) {
+async function setBookImage(body) {
   const bookId = String(body.bookId || '')
   if (!BOOK_ID.test(bookId)) return json(400, { error: 'That book is not on the shelf.' })
   const image = decodeImagePayload(body.contentType, body.data)
@@ -240,8 +280,22 @@ async function setBookImage(body, { demo = false } = {}) {
   const bookRef = db.collection('books').doc(bookId)
   const bookSnap = await bookRef.get()
   if (!bookSnap.exists) return json(404, { error: 'That book is not on the shelf.' })
-  const imageUrl = await uploadCover(bookId, image, { demo })
-  await bookRef.update(demo ? { demoImageUrl: imageUrl } : { imageUrl })
+  const imageUrl = await uploadCover(bookId, image)
+  await bookRef.update({ imageUrl })
+  return json(200, { ok: true })
+}
+
+async function setDemoBookImage(body) {
+  const bookId = String(body.bookId || '')
+  if (!BOOK_ID.test(bookId)) return json(400, { error: 'That demo book is not on the shelf.' })
+  const image = decodeImagePayload(body.contentType, body.data)
+  if (image.error) return json(400, { error: image.error })
+  const db = getDb()
+  const bookRef = db.collection('demoBooks').doc(bookId)
+  const bookSnap = await bookRef.get()
+  if (!bookSnap.exists) return json(404, { error: 'That demo book is not on the shelf.' })
+  const imageUrl = await uploadCover(bookId, image, { demo: true })
+  await bookRef.update({ imageUrl })
   return json(200, { ok: true })
 }
 
@@ -259,12 +313,14 @@ export async function handler(event) {
     if (body.action === 'ensureShelf') return await ensureShelf(body)
     if (body.action === 'listAdults') return await listAdults()
     if (body.action === 'renameBook') return await renameBook(body)
-    if (body.action === 'renameDemoBook') return await renameDemoBook(body)
+    if (body.action === 'createDemoBook') return await createDemoBook(body)
+    if (body.action === 'updateDemoBook') return await updateDemoBook(body)
     if (body.action === 'removeDemoBook') return await removeDemoBook(body)
     if (body.action === 'assignDemoQuestions') return await assignDemoQuestions(body)
+    if (body.action === 'migrateDemoShelf') return await migrateDemoShelf()
     if (body.action === 'bookFacts') return await setBookFacts(body)
     if (body.action === 'bookImage') return await setBookImage(body)
-    if (body.action === 'demoBookImage') return await setBookImage(body, { demo: true })
+    if (body.action === 'demoBookImage') return await setDemoBookImage(body)
     return json(400, { error: 'That setting is not available.' })
   } catch (error) {
     const statusCode = error?.statusCode === 400 ? 400 : 500

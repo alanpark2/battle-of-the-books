@@ -8,7 +8,7 @@ import { booksForMode } from '../lib/books.ts'
 import { useCountdown, useDoc, useQuery } from '../lib/hooks.ts'
 import { useStudentSession } from '../lib/studentSession.tsx'
 import { store } from '../lib/store.ts'
-import type { AnswerDoc, Book, Match, SabotageType } from '../types.ts'
+import type { AnswerDoc, Book, DemoBook, Match, SabotageType } from '../types.ts'
 
 export function PlayPage() {
   const [params] = useSearchParams()
@@ -114,7 +114,8 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
   const remaining = useCountdown(phase.minigameEndsAt)
   const id = playerId
   const books = useQuery<Book>('books', [])
-  const shelf = booksForMode(books.data, match.mode)
+  const demoBooks = useQuery<DemoBook>('demoBooks', [])
+  const shelf = booksForMode(books.data, demoBooks.data, match.mode)
   const assignment = phase.relay?.assignments[id]
   const pool = phase.minigame === 'boss' ? phase.boss?.pool : phase.sabotage?.pool
   const question = pool?.[index]

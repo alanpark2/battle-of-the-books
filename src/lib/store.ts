@@ -56,6 +56,7 @@ type Table = Record<string, { id: string }>
 interface LocalDB {
   meta: { seed: MetaDoc }
   books: Table
+  demoBooks: Table
   questions: Table
   teams: Table
   matches: Table
@@ -72,6 +73,7 @@ function emptyDb(): LocalDB {
   return {
     meta: { seed: { id: 'seed', seedVersion: 0 } },
     books: {},
+    demoBooks: {},
     questions: {},
     teams: {},
     matches: {},
@@ -164,7 +166,8 @@ function createLocalStore(): DataStore {
   const table = (col: string): Table => {
     if (col === 'session') return memory.session as unknown as Table
     if (col === 'meta') return memory.meta as unknown as Table
-    return memory[col as 'books']
+    if (!(col in memory)) (memory as unknown as Record<string, Table>)[col] = {}
+    return (memory as unknown as Record<string, Table>)[col]
   }
 
   const subscribe = (fn: () => void) => {

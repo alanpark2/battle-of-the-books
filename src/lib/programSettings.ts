@@ -1,9 +1,10 @@
 import { getAuth } from 'firebase/auth'
 import { adultRosterEntry, compareAdultReaders, type AdultRosterEntry } from './adultApproval.ts'
+import { demoBookIdFromTitle } from './books.ts'
 import { prepareCover } from './coverFile.ts'
 import { retitlePhaseState, retitleSecret } from './bookTitleSync.ts'
 import { firebaseApp, store } from './store.ts'
-import type { Book, Match, Mode, Question, Teacher } from '../types.ts'
+import type { Book, DemoBook, Match, Mode, Question, Teacher } from '../types.ts'
 
 export type { AdultRosterEntry }
 
@@ -128,59 +129,6 @@ export async function saveBookTitle(bookId: string, title: string) {
   await store.patch('books', bookId, { title: trimmed })
 }
 
-export async function saveDemoBookTitle(bookId: string, title: string) {
-  const trimmed = title.trim()
-  if (!trimmed) throw new Error('Type a demo title, or remove this slot from demo.')
-  if (trimmed.length > 120) throw new Error('Keep the title under 120 characters.')
-  const book = await store.getDoc<Book>('books', bookId)
-  if (!book) throw new Error('That book is not on the shelf.')
-  const previous = book.demoTitle?.trim() || book.title
-  if ((book.demoTitle ?? null) === trimmed) return
-  if (store.kind === 'firebase') {
-    await postAdmin({ action: 'renameDemoBook', bookId, title: trimmed })
-    return
-  }
-  await retitleModeLocally(bookId, previous, trimmed, 'demo')
-  await store.patch('books', bookId, { demoTitle: trimmed })
-}
-
-/** Drop a slot from the demo shelf without changing the live title. */
-export async function removeDemoBook(bookId: string) {
-  const book = await store.getDoc<Book>('books', bookId)
-  if (!book) throw new Error('That book is not on the shelf.')
-  if (!book.demoTitle && !book.demoImageUrl) return
-  if (store.kind === 'firebase') {
-    await postAdmin({ action: 'removeDemoBook', bookId })
-    return
-  }
-  await store.patch('books', bookId, { demoTitle: null, demoImageUrl: null })
-}
-
-/** Move one or more demo questions onto an active demo book (or general trivia). */
-export async function assignDemoQuestions(questionIds: string[], bookId: string) {
-  if (!questionIds.length) return
-  const now = Date.now()
-  let bookTitle = 'General Trivia'
-  if (bookId !== 'general-trivia') {
-    const book = await store.getDoc<Book>('books', bookId)
-    if (!book) throw new Error('That book is not on the shelf.')
-    const demoTitle = book.demoTitle?.trim()
-    if (!demoTitle) throw new Error('Add that book to the demo shelf before assigning questions.')
-    bookTitle = demoTitle
-  }
-  if (store.kind === 'firebase') {
-    await postAdmin({ action: 'assignDemoQuestions', questionIds, bookId, bookTitle })
-    return
-  }
-  for (const id of questionIds) {
-    const question = await store.getDoc<Question>('questions', id)
-    if (!question || question.mode !== 'demo') continue
-    const fields: Partial<Question> = { bookId, bookTitle, updatedAt: now }
-    if (question.answer.trim() === question.bookTitle.trim()) fields.answer = bookTitle
-    await store.patch('questions', id, fields)
-  }
-}
-
 export async function saveBookCover(bookId: string, file: File) {
   const prepared = await prepareCover(file)
   const book = await store.getDoc<Book>('books', bookId)
@@ -197,10 +145,77 @@ export async function saveBookCover(bookId: string, file: File) {
   await store.patch('books', bookId, { imageUrl: prepared.dataUrl })
 }
 
+export async function createDemoBook(input: { title: string; author?: string }) {
+  const title = input.title.trim()
+  const author = (input.author ?? '').trim() || 'Demo shelf'
+  if (!title) throw new Error('Type a demo title before adding the book.')
+  if (title.length > 120) throw new Error('Keep the title under 120 characters.')
+  if (author.length > 80) throw new Error('Keep the author under 80 characters.')
+  const existing = await store.list<DemoBook>('demoBooks')
+  const orderIndex = existing.reduce((max, book) => Math.max(max, book.orderIndex), -1) + 1
+  const id = demoBookIdFromTitle(title)
+  if (store.kind === 'firebase') {
+    await postAdmin({ action: 'createDemoBook', id, title, author, orderIndex })
+    return id
+  }
+  await store.save('demoBooks', { id, title, author, orderIndex, imageUrl: null })
+  return id
+}
+
+export async function saveDemoBookDetails(bookId: string, input: { title: string; author: string }) {
+  const title = input.title.trim()
+  const author = input.author.trim() || 'Demo shelf'
+  if (!title) throw new Error('Type a demo title before saving.')
+  if (title.length > 120) throw new Error('Keep the title under 120 characters.')
+  if (author.length > 80) throw new Error('Keep the author under 80 characters.')
+  const book = await store.getDoc<DemoBook>('demoBooks', bookId)
+  if (!book) throw new Error('That demo book is not on the shelf.')
+  if (book.title === title && book.author === author) return
+  if (store.kind === 'firebase') {
+    await postAdmin({ action: 'updateDemoBook', bookId, title, author })
+    return
+  }
+  await retitleModeLocally(bookId, book.title, title, 'demo')
+  await store.patch('demoBooks', bookId, { title, author })
+}
+
+export async function removeDemoBook(bookId: string) {
+  const book = await store.getDoc<DemoBook>('demoBooks', bookId)
+  if (!book) return
+  if (store.kind === 'firebase') {
+    await postAdmin({ action: 'removeDemoBook', bookId })
+    return
+  }
+  await store.remove('demoBooks', bookId)
+}
+
+/** Move one or more demo questions onto an active demo book (or general trivia). */
+export async function assignDemoQuestions(questionIds: string[], bookId: string) {
+  if (!questionIds.length) return
+  const now = Date.now()
+  let bookTitle = 'General Trivia'
+  if (bookId !== 'general-trivia') {
+    const book = await store.getDoc<DemoBook>('demoBooks', bookId)
+    if (!book) throw new Error('Add that book to the demo shelf before assigning questions.')
+    bookTitle = book.title
+  }
+  if (store.kind === 'firebase') {
+    await postAdmin({ action: 'assignDemoQuestions', questionIds, bookId, bookTitle })
+    return
+  }
+  for (const id of questionIds) {
+    const question = await store.getDoc<Question>('questions', id)
+    if (!question || question.mode !== 'demo') continue
+    const fields: Partial<Question> = { bookId, bookTitle, updatedAt: now }
+    if (question.answer.trim() === question.bookTitle.trim()) fields.answer = bookTitle
+    await store.patch('questions', id, fields)
+  }
+}
+
 export async function saveDemoBookCover(bookId: string, file: File) {
   const prepared = await prepareCover(file)
-  const book = await store.getDoc<Book>('books', bookId)
-  if (!book) throw new Error('That book is not on the shelf.')
+  const book = await store.getDoc<DemoBook>('demoBooks', bookId)
+  if (!book) throw new Error('That demo book is not on the shelf.')
   if (store.kind === 'firebase') {
     await postAdmin({
       action: 'demoBookImage',
@@ -210,5 +225,29 @@ export async function saveDemoBookCover(bookId: string, file: File) {
     })
     return
   }
-  await store.patch('books', bookId, { demoImageUrl: prepared.dataUrl })
+  await store.patch('demoBooks', bookId, { imageUrl: prepared.dataUrl })
+}
+
+/** One-time move of old live-slot demo overlays into the separate demoBooks shelf. */
+export async function migrateLegacyDemoOverlays() {
+  if (store.kind === 'firebase') {
+    await postAdmin({ action: 'migrateDemoShelf' })
+    return
+  }
+  const live = await store.list<Book & { demoTitle?: string | null; demoImageUrl?: string | null }>('books')
+  for (const book of live) {
+    const title = book.demoTitle?.trim()
+    if (!title) continue
+    const existing = await store.getDoc<DemoBook>('demoBooks', book.id)
+    if (!existing) {
+      await store.save('demoBooks', {
+        id: book.id,
+        title,
+        author: book.author || 'Demo shelf',
+        orderIndex: book.orderIndex,
+        imageUrl: book.demoImageUrl ?? null,
+      })
+    }
+    await store.patch('books', book.id, { demoTitle: null, demoImageUrl: null })
+  }
 }

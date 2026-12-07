@@ -3,16 +3,16 @@ import {
   BOOKS,
   bookCreatePayload,
   bookDetailsLine,
-  bookDisplayImage,
-  bookDisplayTitle,
   bookReaders,
   booksForMode,
   claimUpdate,
+  demoBookAsBook,
+  demoBookIdFromTitle,
   demoQuestionsForShelf,
-  isDemoBook,
   readPageCount,
   readerHasBook,
 } from './books.ts'
+import type { DemoBook } from '../types.ts'
 
 describe('bookCreatePayload', () => {
   it('leaves a null cover off the new document', () => {
@@ -58,35 +58,28 @@ describe('bookCreatePayload', () => {
     expect(payload.imageUrl).toBe('https://example.com/cover.jpg')
   })
 
-  it('keeps demo title and cover overlays off the live shelf', () => {
-    const book = {
-      ...BOOKS[0],
-      imageUrl: 'https://example.com/live.jpg',
-      demoTitle: 'Harry Potter and the Sorcerer\'s Stone',
-      demoImageUrl: 'https://example.com/demo.jpg',
+  it('keeps the demo shelf separate from the live shelf', () => {
+    const demo: DemoBook = {
+      id: 'demo-shrek-ab12',
+      title: 'Shrek',
+      author: 'William Steig',
+      orderIndex: 0,
+      imageUrl: 'https://example.com/shrek.jpg',
     }
-    const idle = { ...BOOKS[1], demoTitle: null }
-    expect(isDemoBook(book)).toBe(true)
-    expect(isDemoBook(idle)).toBe(false)
-    expect(bookDisplayTitle(book, 'live')).toBe(BOOKS[0].title)
-    expect(bookDisplayTitle(book, 'demo')).toBe('Harry Potter and the Sorcerer\'s Stone')
-    expect(bookDisplayImage(book, 'live')).toBe('https://example.com/live.jpg')
-    expect(bookDisplayImage(book, 'demo')).toBe('https://example.com/demo.jpg')
-    const demoShelf = booksForMode([book, idle], 'demo')
-    expect(demoShelf).toHaveLength(1)
-    expect(demoShelf[0].title).toBe('Harry Potter and the Sorcerer\'s Stone')
-    expect(demoShelf[0].imageUrl).toBe('https://example.com/demo.jpg')
-    expect(booksForMode([book], 'live')[0].title).toBe(BOOKS[0].title)
+    expect(demoBookAsBook(demo).title).toBe('Shrek')
+    expect(booksForMode(BOOKS, [demo], 'live')).toEqual(BOOKS)
+    expect(booksForMode(BOOKS, [demo], 'demo').map((book) => book.id)).toEqual([demo.id])
+    expect(demoBookIdFromTitle('Harry Potter!')).toMatch(/^demo-harry-potter-[a-z0-9]+$/)
     expect(
       demoQuestionsForShelf(
         [
-          { bookId: book.id, mode: 'demo' },
-          { bookId: idle.id, mode: 'demo' },
+          { bookId: demo.id, mode: 'demo' },
+          { bookId: 'holes', mode: 'demo' },
           { bookId: 'general-trivia', mode: 'demo' },
-          { bookId: book.id, mode: 'live' },
+          { bookId: demo.id, mode: 'live' },
         ],
-        demoShelf,
+        [demo],
       ).map((question) => question.bookId),
-    ).toEqual([book.id, 'general-trivia'])
+    ).toEqual([demo.id, 'general-trivia'])
   })
 })

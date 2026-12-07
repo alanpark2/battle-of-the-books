@@ -9,21 +9,22 @@ import { useAuth } from '../lib/auth.tsx'
 import { useQuery } from '../lib/hooks.ts'
 import { readPageCount } from '../lib/books.ts'
 import type { AdultRosterEntry } from '../lib/adultApproval.ts'
-import { bookDisplayImage, bookDisplayTitle, isDemoBook } from '../lib/books.ts'
 import {
   canOpenProgramSettings,
+  createDemoBook,
   listAdultReaders,
+  migrateLegacyDemoOverlays,
   removeDemoBook,
   saveBookAuthor,
   saveBookCover,
   saveBookFacts,
   saveBookTitle,
   saveDemoBookCover,
-  saveDemoBookTitle,
+  saveDemoBookDetails,
 } from '../lib/programSettings.ts'
 import { firebaseConfigured } from '../lib/store.ts'
 import { useEnsureShelf } from '../lib/useEnsureShelf.ts'
-import type { Book } from '../types.ts'
+import type { Book, DemoBook } from '../types.ts'
 
 export function TeacherSettingsPage() {
   return (
@@ -36,7 +37,22 @@ export function TeacherSettingsPage() {
 function Settings() {
   const auth = useAuth()
   const books = useQuery<Book>('books', [])
+  const demoBooks = useQuery<DemoBook>('demoBooks', [])
   const shelf = useEnsureShelf(auth.teacher?.id ?? null, auth.user?.email ?? null)
+  const [migrating, setMigrating] = useState(false)
+  const [migrateNote, setMigrateNote] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void migrateLegacyDemoOverlays()
+      .then(() => {
+        if (!cancelled) setMigrateNote(null)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   if (!auth.user) return null
   if (!canOpenProgramSettings(auth.user.email, firebaseConfigured)) {
@@ -52,6 +68,20 @@ function Settings() {
   }
 
   const ordered = books.data.slice().sort((a, b) => a.orderIndex - b.orderIndex)
+  const orderedDemo = demoBooks.data.slice().sort((a, b) => a.orderIndex - b.orderIndex || a.title.localeCompare(b.title))
+
+  async function runMigrate() {
+    setMigrating(true)
+    setMigrateNote(null)
+    try {
+      await migrateLegacyDemoOverlays()
+      setMigrateNote('Any leftover live-slot demo overlays were moved onto the demo shelf.')
+    } catch (reason) {
+      setMigrateNote(reason instanceof Error ? reason.message : 'The demo shelf could not be migrated.')
+    } finally {
+      setMigrating(false)
+    }
+  }
 
   return (
     <div className="space-y-10">
@@ -60,7 +90,7 @@ function Settings() {
         <p className="mt-3 text-sm uppercase tracking-[0.18em] text-teal">Program owner</p>
         <h1 className="font-display text-5xl">Settings</h1>
         <p className="mt-3 max-w-2xl text-lg text-ink/75">
-          See who has signed in, and change a book’s title, author, page count, genre, or cover.
+          See who has signed in, manage this year’s live shelf, and keep a completely separate demo shelf for practice.
         </p>
       </div>
 
@@ -68,9 +98,9 @@ function Settings() {
 
       <section className="space-y-4">
         <div>
-          <h2 className="font-display text-3xl">Titles and covers</h2>
+          <h2 className="font-display text-3xl">Live titles and covers</h2>
           <p className="mt-2 max-w-2xl text-sm text-ink/75">
-            These 22 slots are this year’s list. Replace each title, author, page count, and genre with the books you are using. A new title shows on the adult reader board, in a live match, on the projector, on Chromebooks, and on the trivia form. Questions already filed under that slot keep the new name.
+            These 22 slots are this year’s list. Replace each title, author, page count, and genre with the books you are using. A new title shows on the adult reader board, in a live match, on the projector, and on Chromebooks.
           </p>
         </div>
         {shelf.working ? <p role="status">Creating the 22 book slots…</p> : null}
@@ -87,17 +117,28 @@ function Settings() {
 
       <section className="space-y-4">
         <div>
-          <h2 className="font-display text-3xl">Demo titles and covers</h2>
+          <h2 className="font-display text-3xl">Demo shelf</h2>
           <p className="mt-2 max-w-2xl text-sm text-ink/75">
-            Demo mode only uses slots with a demo title. Add a few familiar books (Harry Potter, Charlotte’s Web, and so on), then remove any you do not need. Demo matches and Test Trivia pull only from that shorter list. Adult sign-up and the live tournament keep using the titles above.
+            A separate practice list. Add only the familiar books you want for Demo mode and Test Trivia. Deleting a demo book never changes the live shelf.
           </p>
           <p className="mt-2 text-sm text-ink/60">
-            {ordered.filter((book) => isDemoBook(book)).length} demo book{ordered.filter((book) => isDemoBook(book)).length === 1 ? '' : 's'} active
+            {orderedDemo.length} demo book{orderedDemo.length === 1 ? '' : 's'}
           </p>
         </div>
+        <AddDemoBookForm />
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" className="h-10" disabled={migrating} onClick={() => void runMigrate()}>
+            {migrating ? 'Checking…' : 'Move old demo overlays here'}
+          </Button>
+        </div>
+        {migrateNote ? <p className="text-sm text-ink/70">{migrateNote}</p> : null}
+        {demoBooks.loading ? <p role="status">Loading the demo shelf…</p> : null}
+        {!demoBooks.loading && orderedDemo.length === 0 ? (
+          <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">No demo books yet. Add one above.</p>
+        ) : null}
         <div className="grid gap-3 lg:grid-cols-2">
-          {ordered.map((book) => (
-            <DemoBookSettingsRow key={`demo-${book.id}`} book={book} />
+          {orderedDemo.map((book) => (
+            <DemoBookSettingsRow key={book.id} book={book} />
           ))}
         </div>
       </section>
@@ -194,11 +235,71 @@ function pledgeLabel(adult: AdultRosterEntry) {
   return `Accepted ${formatted}`
 }
 
-function DemoBookSettingsRow({ book }: { book: Book }) {
-  const inDemo = isDemoBook(book)
-  const shownTitle = bookDisplayTitle(book, 'demo')
-  const shownImage = bookDisplayImage(book, 'demo')
-  const [title, setTitle] = useState(book.demoTitle ?? '')
+function AddDemoBookForm() {
+  const [title, setTitle] = useState('')
+  const [author, setAuthor] = useState('')
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [error, setError] = useState<string | null>(null)
+
+  async function add() {
+    setState('saving')
+    setError(null)
+    try {
+      await createDemoBook({ title, author })
+      setTitle('')
+      setAuthor('')
+      setState('saved')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'That demo book could not be added.')
+      setState('error')
+    }
+  }
+
+  return (
+    <div className="rounded-3xl border border-ink/10 bg-white p-4">
+      <p className="text-sm font-medium">Add a demo book</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1">
+          <Label htmlFor="new-demo-title">Title</Label>
+          <Input
+            id="new-demo-title"
+            value={title}
+            className="h-11"
+            placeholder="Shrek"
+            onChange={(event) => {
+              setTitle(event.target.value)
+              if (state !== 'idle') setState('idle')
+            }}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="new-demo-author">Author</Label>
+          <Input
+            id="new-demo-author"
+            value={author}
+            className="h-11"
+            placeholder="William Steig"
+            onChange={(event) => {
+              setAuthor(event.target.value)
+              if (state !== 'idle') setState('idle')
+            }}
+          />
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button className="h-10" disabled={state === 'saving'} onClick={() => void add()}>
+          {state === 'saving' ? 'Adding…' : 'Add to demo shelf'}
+        </Button>
+        {state === 'saved' ? <p className="text-xs text-teal">Added.</p> : null}
+        {state === 'error' && error ? <p className="text-xs text-coral">{error}</p> : null}
+      </div>
+    </div>
+  )
+}
+
+function DemoBookSettingsRow({ book }: { book: DemoBook }) {
+  const [title, setTitle] = useState(book.title)
+  const [author, setAuthor] = useState(book.author)
   const [titleState, setTitleState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [titleError, setTitleError] = useState<string | null>(null)
   const [imageState, setImageState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
@@ -206,32 +307,33 @@ function DemoBookSettingsRow({ book }: { book: Book }) {
   const [removing, setRemoving] = useState(false)
 
   useEffect(() => {
-    setTitle(book.demoTitle ?? '')
-  }, [book.demoTitle])
+    setTitle(book.title)
+  }, [book.title])
 
-  async function saveDemoTitle() {
+  useEffect(() => {
+    setAuthor(book.author)
+  }, [book.author])
+
+  async function saveDetails() {
     setTitleState('saving')
     setTitleError(null)
     try {
-      await saveDemoBookTitle(book.id, title)
+      await saveDemoBookDetails(book.id, { title, author })
       setTitleState('saved')
     } catch (reason) {
-      setTitleError(reason instanceof Error ? reason.message : 'The demo title did not save.')
+      setTitleError(reason instanceof Error ? reason.message : 'The demo book did not save.')
       setTitleState('error')
     }
   }
 
-  async function removeFromDemo() {
+  async function remove() {
     setRemoving(true)
     setTitleError(null)
     try {
       await removeDemoBook(book.id)
-      setTitle('')
-      setTitleState('idle')
     } catch (reason) {
-      setTitleError(reason instanceof Error ? reason.message : 'That demo book could not be removed.')
+      setTitleError(reason instanceof Error ? reason.message : 'That demo book could not be deleted.')
       setTitleState('error')
-    } finally {
       setRemoving(false)
     }
   }
@@ -249,65 +351,66 @@ function DemoBookSettingsRow({ book }: { book: Book }) {
   }
 
   return (
-    <article className={`rounded-3xl border p-4 ${inDemo ? 'border-teal/40 bg-white' : 'border-ink/10 bg-white'}`}>
+    <article className="rounded-3xl border border-teal/40 bg-white p-4">
       <div className="flex gap-3">
         <div className="grid h-20 w-14 shrink-0 place-items-center overflow-hidden rounded-md bg-ink/5">
-          {shownImage && inDemo ? (
-            <BookCover title={shownTitle} imageUrl={shownImage} className="h-20 w-14" />
+          {book.imageUrl ? (
+            <BookCover title={book.title} imageUrl={book.imageUrl} className="h-20 w-14" />
           ) : (
-            <span className="px-1 text-center text-[10px] uppercase tracking-wide text-ink/40">{inDemo ? 'No cover' : 'Off'}</span>
+            <span className="px-1 text-center text-[10px] uppercase tracking-wide text-ink/40">No cover</span>
           )}
         </div>
         <div className="min-w-0 flex-1 space-y-2">
-          <p className="text-xs uppercase tracking-[0.14em] text-ink/50">
-            Live slot: {book.title} · {inDemo ? 'In demo' : 'Not in demo'}
-          </p>
-          <Label htmlFor={`demo-title-${book.id}`}>Demo title</Label>
+          <Label htmlFor={`demo-title-${book.id}`}>Title</Label>
           <Input
             id={`demo-title-${book.id}`}
             value={title}
             className="h-11"
-            placeholder="Harry Potter and the Sorcerer's Stone"
             onChange={(event) => {
               setTitle(event.target.value)
               if (titleState !== 'idle') setTitleState('idle')
             }}
           />
+          <Label htmlFor={`demo-author-${book.id}`}>Author</Label>
+          <Input
+            id={`demo-author-${book.id}`}
+            value={author}
+            className="h-11"
+            onChange={(event) => {
+              setAuthor(event.target.value)
+              if (titleState !== 'idle') setTitleState('idle')
+            }}
+          />
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button className="h-10 w-full sm:w-auto" disabled={titleState === 'saving'} onClick={() => void saveDemoTitle()}>
-              {titleState === 'saving' ? 'Saving…' : inDemo ? 'Save demo title' : 'Add to demo'}
+            <Button className="h-10 w-full sm:w-auto" disabled={titleState === 'saving'} onClick={() => void saveDetails()}>
+              {titleState === 'saving' ? 'Saving…' : 'Save demo book'}
             </Button>
-            {inDemo ? (
-              <Button className="h-10 w-full sm:w-auto" variant="outline" disabled={removing} onClick={() => void removeFromDemo()}>
-                {removing ? 'Removing…' : 'Remove from demo'}
-              </Button>
-            ) : null}
+            <Button className="h-10 w-full sm:w-auto" variant="outline" disabled={removing} onClick={() => void remove()}>
+              {removing ? 'Deleting…' : 'Delete from demo shelf'}
+            </Button>
           </div>
-          <p className="text-xs text-ink/60">Saving a title puts this slot on the demo shelf. Remove it to shrink the demo list.</p>
-          {titleState === 'saved' ? <p role="status" className="text-xs text-teal">Saved for demo mode only.</p> : null}
+          {titleState === 'saved' ? <p role="status" className="text-xs text-teal">Saved on the demo shelf only.</p> : null}
           {titleState === 'error' && titleError ? <p role="alert" className="text-xs text-coral">{titleError}</p> : null}
-          {inDemo ? (
-            <div className="space-y-1">
-              <Label htmlFor={`demo-cover-${book.id}`}>Demo cover image</Label>
-              <input
-                id={`demo-cover-${book.id}`}
-                type="file"
-                accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
-                aria-label={`Demo cover image for ${shownTitle}`}
-                disabled={imageState === 'saving'}
-                className="block w-full text-sm file:mr-3 file:rounded-sm file:border-0 file:bg-[#56007f] file:px-3 file:py-2 file:text-sm file:text-white"
-                onChange={(event) => {
-                  const file = event.target.files?.[0]
-                  event.target.value = ''
-                  if (file) void upload(file)
-                }}
-              />
-              {imageState === 'idle' && !shownImage ? <p className="text-xs text-ink/60">JPEG, PNG, or WebP, up to 1.5 MB.</p> : null}
-              {imageState === 'saving' ? <p role="status" className="text-xs text-ink/70">Uploading demo cover…</p> : null}
-              {imageState === 'saved' ? <p role="status" className="text-xs text-teal">Demo cover saved.</p> : null}
-              {imageState === 'error' && imageError ? <p role="alert" className="text-xs text-coral">{imageError}</p> : null}
-            </div>
-          ) : null}
+          <div className="space-y-1">
+            <Label htmlFor={`demo-cover-${book.id}`}>Cover image</Label>
+            <input
+              id={`demo-cover-${book.id}`}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+              aria-label={`Cover image for ${book.title}`}
+              disabled={imageState === 'saving'}
+              className="block w-full text-sm file:mr-3 file:rounded-sm file:border-0 file:bg-[#56007f] file:px-3 file:py-2 file:text-sm file:text-white"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (file) void upload(file)
+              }}
+            />
+            {imageState === 'idle' && !book.imageUrl ? <p className="text-xs text-ink/60">JPEG, PNG, or WebP, up to 1.5 MB.</p> : null}
+            {imageState === 'saving' ? <p role="status" className="text-xs text-ink/70">Uploading cover…</p> : null}
+            {imageState === 'saved' ? <p role="status" className="text-xs text-teal">Cover saved.</p> : null}
+            {imageState === 'error' && imageError ? <p role="alert" className="text-xs text-coral">{imageError}</p> : null}
+          </div>
         </div>
       </div>
     </article>

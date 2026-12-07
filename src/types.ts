@@ -23,10 +23,15 @@ export interface Book {
   imageUrl?: string | null
   pages?: number | null
   genre?: string | null
-  /** Demo-mode-only title overlay. Live tournament and adult sign-up keep using `title`. */
-  demoTitle?: string | null
-  /** Demo-mode-only cover overlay. Live tournament and adult sign-up keep using `imageUrl`. */
-  demoImageUrl?: string | null
+}
+
+/** Separate practice shelf. Demo matches never read live `books` documents. */
+export interface DemoBook {
+  id: string
+  title: string
+  author: string
+  orderIndex: number
+  imageUrl?: string | null
 }
 
 export interface Teacher {
