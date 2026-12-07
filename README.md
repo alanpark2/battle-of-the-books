@@ -52,11 +52,15 @@ Settings is on the teacher board for `alan.park@besd.net` when Firebase is conne
 
 ## Firebase (Spark) and Netlify
 
+Netlify deploys from GitHub (`alanpark2/battle-of-the-books` on `main`). Cursor Cloud Agents often push to Cursor Origin first; a GitHub push is what triggers bems-botb.netlify.app.
+
 Copy `.env.example` to `.env` for local Firebase, and set the same `VITE_*` values in the Netlify UI. Enable Google sign-in and Anonymous sign-in in Firebase Authentication. Deploy rules and indexes:
 
 ```bash
 firebase deploy --only firestore:rules,firestore:indexes,storage
 ```
+
+On pushes to `main` that touch `firestore.rules`, `storage.rules`, or related Firebase config, `.github/workflows/firebase-rules.yml` runs the same deploy. Add a repository secret named `FIREBASE_SERVICE_ACCOUNT` with the service-account JSON (same value as Netlify). That account needs **Firebase Rules Admin** (and Storage rules permission if you deploy `storage.rules`). You can also run the workflow manually from the Actions tab.
 
 Create the default Storage bucket before deploying storage rules. Netlify function environment:
 
