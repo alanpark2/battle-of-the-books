@@ -8,6 +8,7 @@ import { HostPage } from './pages/HostPage.tsx'
 import { OptOutPage } from './pages/OptOutPage.tsx'
 import { PlayPage } from './pages/PlayPage.tsx'
 import { TeacherBookPage } from './pages/TeacherBookPage.tsx'
+import { TeacherQuestionBankPage } from './pages/TeacherQuestionBankPage.tsx'
 import { TeacherSettingsPage } from './pages/TeacherSettingsPage.tsx'
 import { TeachersPage } from './pages/TeachersPage.tsx'
 import { TestSubmitPage } from './pages/TestSubmitPage.tsx'
@@ -36,6 +37,7 @@ export default function App() {
       <Route path="/" element={<StudentSessionProvider><Shell><HomePage /></Shell></StudentSessionProvider>} />
       <Route path="/teachers" element={<Shell><TeachersPage /></Shell>} />
       <Route path="/teachers/settings" element={<Shell><TeacherSettingsPage /></Shell>} />
+      <Route path="/teachers/question-bank" element={<Shell><TeacherQuestionBankPage /></Shell>} />
       <Route path="/teachers/book/:bookId" element={<Shell><TeacherBookPage /></Shell>} />
       <Route path="/test-submit" element={<StudentSessionProvider><Shell><TestSubmitPage /></Shell></StudentSessionProvider>} />
       <Route path="/opt-out" element={<Shell><OptOutPage /></Shell>} />

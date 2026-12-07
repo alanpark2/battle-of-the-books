@@ -10,7 +10,7 @@ import { BookCover } from '../components/BookCover.tsx'
 import { bookDetailsLine, bookReaders, readerHasBook } from '../lib/books.ts'
 import { TeacherGate } from '../components/TeacherGate.tsx'
 import { useAuth } from '../lib/auth.tsx'
-import { QUESTION_GOAL } from '../lib/constants.ts'
+import { QUESTION_GOAL, READER_GOAL } from '../lib/constants.ts'
 import { useQuery } from '../lib/hooks.ts'
 import { last10 } from '../lib/phone.ts'
 import { canOpenProgramSettings } from '../lib/programSettings.ts'
@@ -116,9 +116,14 @@ function Portal() {
         </div>
         <div className="rounded-2xl border border-ink/10 bg-white px-4 py-3 text-sm">
           {canOpenProgramSettings(auth.user.email, firebaseConfigured) ? (
-            <Button asChild variant="outline" className="mb-3 h-10 w-full">
-              <Link to="/teachers/settings">Settings</Link>
-            </Button>
+            <div className="mb-3 flex gap-2">
+              <Button asChild variant="outline" className="h-10 flex-1">
+                <Link to="/teachers/settings">Settings</Link>
+              </Button>
+              <Button asChild variant="outline" className="h-10 flex-1">
+                <Link to="/teachers/question-bank">Question bank</Link>
+              </Button>
+            </div>
           ) : null}
           <p className="font-semibold">Would you like to be reminded?</p>
           <p className="mt-1">Weekly SMS reminders: {teacher.smsOptIn ? 'ON' : 'OFF'}</p>
@@ -153,9 +158,10 @@ function Portal() {
                   {details ? <p className="mt-1 text-sm text-ink/70">{details}</p> : null}
                 </div>
               </div>
-              <div className="mt-3">
+              <div className="mt-3 space-y-1">
                 <Progress value={Math.min(100, (mineCount / QUESTION_GOAL) * 100)} className="h-2" />
-                <p className="mt-1 text-xs">{mineCount} / {QUESTION_GOAL} questions</p>
+                <p className="text-xs">{mineCount} / {QUESTION_GOAL} questions</p>
+                <p className="text-xs text-ink/70">{readers.length}/{READER_GOAL} readers</p>
               </div>
               <div className="mt-auto space-y-3 pt-4">
                 {readers.length > 0 ? (

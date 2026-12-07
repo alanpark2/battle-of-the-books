@@ -17,6 +17,7 @@ export const WAGER_MAX = 50
 export const WAGER_ANSWER_MS = 25_000
 export const RAPID_ANSWER_MAX = 65
 export const QUESTION_GOAL = 20
+export const READER_GOAL = 3
 export const SEED_VERSION = 1
 export const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
 

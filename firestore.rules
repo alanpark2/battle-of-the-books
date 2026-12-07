@@ -8,6 +8,12 @@ service cloud.firestore {
       return signedIn()
         && exists(/databases/$(database)/documents/approvedTeachers/$(request.auth.uid));
     }
+    function isProgramOwner() {
+      return signedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'alan.park@besd.net'
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
     function weekday(day) {
       return day in ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
     }
@@ -196,8 +202,15 @@ service cloud.firestore {
           && request.resource.data.authorUid == resource.data.authorUid
           && request.resource.data.mode == resource.data.mode
         )
+        || (
+          isProgramOwner()
+          && request.resource.data.authorUid == resource.data.authorUid
+          && request.resource.data.mode == resource.data.mode
+        )
       );
-      allow delete: if isTeacher() && resource.data.authorUid == request.auth.uid;
+      allow delete: if isTeacher() && (
+        resource.data.authorUid == request.auth.uid || isProgramOwner()
+      );
     }
 
     match /teams/{teamId} {
