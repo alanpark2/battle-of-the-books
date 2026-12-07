@@ -43,8 +43,15 @@ export async function handler(event) {
       bookTitle = String(bookSnap.get('title') || '').trim()
       if (!bookTitle) return json(400, { error: 'Pick a book from the demo list.' })
     }
-    const existing = await db.collection('questions').where('authorUid', '==', decoded.uid).limit(31).get()
-    if (existing.size >= 30) return json(429, { error: 'This Chromebook has already added 30 demo questions.' })
+    // Soft anti-spam cap per anonymous Chromebook session. Owner bulk paste on
+    // Question bank bypasses this path entirely.
+    const DEMO_SUBMIT_CAP = 500
+    const existing = await db.collection('questions').where('authorUid', '==', decoded.uid).limit(DEMO_SUBMIT_CAP + 1).get()
+    if (existing.size >= DEMO_SUBMIT_CAP) {
+      return json(429, {
+        error: `This Chromebook has already added ${DEMO_SUBMIT_CAP} demo questions. Paste a larger bank on the owner Question bank page, or use another device.`,
+      })
+    }
     const now = Date.now()
     const ref = db.collection('questions').doc()
     await ref.set({
