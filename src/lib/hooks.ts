@@ -24,32 +24,57 @@ export function useStoreReady() {
 export function useDoc<T extends { id: string }>(collection: string, id: string | null) {
   const [data, setData] = useState<T | null>(null)
   const [loading, setLoading] = useState(Boolean(id))
+  const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     if (!id) {
       setData(null)
       setLoading(false)
+      setError(null)
       return
     }
     setLoading(true)
-    return store.subscribeDoc<T>(collection, id, (doc) => {
-      setData(doc)
-      setLoading(false)
-    })
+    setError(null)
+    return store.subscribeDoc<T>(
+      collection,
+      id,
+      (doc) => {
+        setData(doc)
+        setLoading(false)
+        setError(null)
+      },
+      (message) => {
+        setData(null)
+        setLoading(false)
+        setError(message)
+      },
+    )
   }, [collection, id])
-  return { data, loading }
+  return { data, loading, error }
 }
 
 export function useQuery<T extends { id: string }>(collection: string, filters: Filter[]) {
   const key = JSON.stringify(filters)
-  const [state, setState] = useState<{ key: string; data: T[]; loading: boolean }>({ key, data: [], loading: true })
-  if (state.key !== key) setState({ key, data: [], loading: true })
+  const [state, setState] = useState<{ key: string; data: T[]; loading: boolean; error: string | null }>({
+    key,
+    data: [],
+    loading: true,
+    error: null,
+  })
+  if (state.key !== key) setState({ key, data: [], loading: true, error: null })
   useEffect(() => {
     const parsed = JSON.parse(key) as Filter[]
-    return store.subscribeQuery<T>(collection, parsed, (docs) => {
-      setState({ key, data: docs, loading: false })
-    })
+    return store.subscribeQuery<T>(
+      collection,
+      parsed,
+      (docs) => {
+        setState({ key, data: docs, loading: false, error: null })
+      },
+      (message) => {
+        setState({ key, data: [], loading: false, error: message })
+      },
+    )
   }, [collection, key])
-  return { data: state.data, loading: state.loading }
+  return { data: state.data, loading: state.loading, error: state.error }
 }
 
 export function useCountdown(endsAt: number | null) {

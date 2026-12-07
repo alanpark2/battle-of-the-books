@@ -231,13 +231,15 @@ export interface DataStore {
     col: string,
     id: string,
     cb: (doc: T | null) => void,
+    onError?: (message: string) => void,
   ): () => void
   subscribeQuery<T extends { id: string }>(
     col: string,
     filters: Filter[],
     cb: (docs: T[]) => void,
+    onError?: (message: string) => void,
   ): () => void
-  subscribeAnswers(matchId: string, cb: (docs: AnswerDoc[]) => void): () => void
+  subscribeAnswers(matchId: string, cb: (docs: AnswerDoc[]) => void, onError?: (message: string) => void): () => void
   getDoc<T>(col: string, id: string): Promise<T | null>
   list<T>(col: string, filters?: Filter[]): Promise<T[]>
   save<T extends { id: string }>(col: string, doc: T): Promise<void>

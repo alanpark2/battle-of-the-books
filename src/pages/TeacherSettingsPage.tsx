@@ -133,7 +133,12 @@ function Settings() {
         </div>
         {migrateNote ? <p className="text-sm text-ink/70">{migrateNote}</p> : null}
         {demoBooks.loading ? <p role="status">Loading the demo shelf…</p> : null}
-        {!demoBooks.loading && orderedDemo.length === 0 ? (
+        {demoBooks.error ? (
+          <p role="alert" className="rounded-2xl border border-coral/30 bg-white p-4 text-sm text-coral">
+            The demo shelf could not load. Deploy the latest Firestore rules (they need a public-read `demoBooks` collection), then refresh this page.
+          </p>
+        ) : null}
+        {!demoBooks.loading && !demoBooks.error && orderedDemo.length === 0 ? (
           <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">No demo books yet. Add one above.</p>
         ) : null}
         <div className="grid gap-3 lg:grid-cols-2">

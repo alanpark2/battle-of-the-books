@@ -394,20 +394,40 @@ function createFirebaseStore(): DataStore {
   return {
     kind: 'firebase',
     ready,
-    subscribeDoc(col, id, cb) {
-      return onSnapshot(doc(db, col, id), (snap) => {
-        cb(snap.exists() ? ({ id: snap.id, ...snap.data() } as never) : null)
-      })
+    subscribeDoc(col, id, cb, onError) {
+      return onSnapshot(
+        doc(db, col, id),
+        (snap) => {
+          cb(snap.exists() ? ({ id: snap.id, ...snap.data() } as never) : null)
+        },
+        (reason) => {
+          onError?.(reason.message || 'That document could not be loaded.')
+        },
+      )
     },
-    subscribeQuery(col, filters, cb) {
-      return onSnapshot(filtered(col, filters), (snap) => {
-        cb(snap.docs.map((item) => ({ id: item.id, ...item.data() }) as never))
-      })
+    subscribeQuery(col, filters, cb, onError) {
+      return onSnapshot(
+        filtered(col, filters),
+        (snap) => {
+          cb(snap.docs.map((item) => ({ id: item.id, ...item.data() }) as never))
+        },
+        (reason) => {
+          onError?.(reason.message || 'That list could not be loaded.')
+          cb([] as never)
+        },
+      )
     },
-    subscribeAnswers(matchId, cb) {
-      return onSnapshot(collection(db, 'matches', matchId, 'answers'), (snap) => {
-        cb(snap.docs.map((item) => ({ id: item.id, ...item.data() }) as AnswerDoc))
-      })
+    subscribeAnswers(matchId, cb, onError) {
+      return onSnapshot(
+        collection(db, 'matches', matchId, 'answers'),
+        (snap) => {
+          cb(snap.docs.map((item) => ({ id: item.id, ...item.data() }) as AnswerDoc))
+        },
+        (reason) => {
+          onError?.(reason.message || 'Those answers could not be loaded.')
+          cb([])
+        },
+      )
     },
     async getDoc(col, id) {
       const snap = await getDoc(doc(db, col, id))
