@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { BookCover } from '../components/BookCover.tsx'
@@ -126,9 +127,12 @@ function Bank() {
                     <li key={question.id} className="rounded-2xl border border-ink/10 bg-white p-4">
                       {editing?.id === question.id ? (
                         <div className="space-y-2">
-                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
-                            By {question.authorName || 'Unknown author'}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
+                              By {question.authorName || 'Unknown author'}
+                            </p>
+                            <Badge variant="secondary">{question.difficulty}</Badge>
+                          </div>
                           <Input
                             value={editing.question}
                             onChange={(event) => setEditing({ ...editing, question: event.target.value })}
@@ -149,9 +153,12 @@ function Bank() {
                       ) : (
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="min-w-0 space-y-1">
-                            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
-                              By {question.authorName || 'Unknown author'}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
+                                By {question.authorName || 'Unknown author'}
+                              </p>
+                              <Badge variant="secondary">{question.difficulty}</Badge>
+                            </div>
                             <p className="font-medium">{question.question}</p>
                             <p className="text-sm text-ink/70">{question.answer}</p>
                           </div>
