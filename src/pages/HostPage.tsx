@@ -218,8 +218,18 @@ function Console() {
               <Button className="h-12" variant="outline" onClick={() => director.setShotClock(!director.shotClock)}>
                 Shot clock {director.shotClock ? 'on' : 'off'}
               </Button>
-              <Button className="h-12" onClick={() => director.award('A', 1)}>Team A correct {director.stealArmed ? '+150' : '+100'}</Button>
-              <Button className="h-12" onClick={() => director.award('B', 1)}>Team B correct {director.stealArmed ? '+150' : '+100'}</Button>
+              <div className="flex min-w-[10rem] flex-col gap-1">
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">{active.teamAName || 'Team A'}</p>
+                <Button className="h-12" onClick={() => director.award('A', 1)}>
+                  Correct {director.stealArmed ? '+150' : '+100'}
+                </Button>
+              </div>
+              <div className="flex min-w-[10rem] flex-col gap-1">
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">{active.teamBName || 'Team B'}</p>
+                <Button className="h-12" onClick={() => director.award('B', 1)}>
+                  Correct {director.stealArmed ? '+150' : '+100'}
+                </Button>
+              </div>
               <Button className="h-12" variant={director.stealArmed ? 'default' : 'outline'} onClick={director.toggleSteal}>Steal</Button>
               <Button className="h-12" variant="outline" onClick={director.skip}>Skip / next question</Button>
               <Button className="h-12 bg-teal text-paper hover:bg-teal/90" onClick={director.startAct2}>Start Act 2</Button>
@@ -234,7 +244,15 @@ function Console() {
                 </Button>
                 <Button className="h-12" variant="outline" onClick={director.endMinigame}>Continue to Act 3</Button>
               </div>
-              {active.phaseState.boss ? <p className="text-sm">Boss damage {Math.round(active.phaseState.boss.damageA)} – {Math.round(active.phaseState.boss.damageB)}. A correct answer deals 100 ÷ players on that team.</p> : null}
+              {active.phaseState.boss ? (
+                <p className="text-sm">
+                  {active.phaseState.boss.bossName}: damage {Math.round(active.phaseState.boss.damageA)} – {Math.round(active.phaseState.boss.damageB)}.
+                  A correct answer deals 100 ÷ players on that team.
+                  {active.phaseState.boss.lastHits?.[0]
+                    ? ` Latest hit: ${active.phaseState.boss.lastHits[0].playerName} (${active.phaseState.boss.lastHits[0].teamName}).`
+                    : ''}
+                </p>
+              ) : null}
               {active.phaseState.sabotage ? <p className="text-sm">Power meters {Math.round(active.phaseState.sabotage.meterA)}% – {Math.round(active.phaseState.sabotage.meterB)}%. Full meter unlocks Blizzard, Scramble, or a 15% Point Heist.</p> : null}
               {active.phaseState.relay?.locked ? <p className="text-sm">Relay locked by {active.phaseState.relay.winnerTeamId === active.teamAId ? active.teamAName : active.teamBName}.</p> : null}
             </div>
@@ -246,8 +264,14 @@ function Console() {
                   <Button className="h-12" onClick={director.revealAct3} disabled={active.phaseState.act3Index >= active.phaseState.act3Total}>
                     Difficult question ({active.phaseState.act3Index}/{active.phaseState.act3Total})
                   </Button>
-                  <Button className="h-12" onClick={() => director.award('A', 3)}>A correct +200</Button>
-                  <Button className="h-12" onClick={() => director.award('B', 3)}>B correct +200</Button>
+                  <div className="flex min-w-[10rem] flex-col gap-1">
+                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">{active.teamAName || 'Team A'}</p>
+                    <Button className="h-12" onClick={() => director.award('A', 3)}>Correct +200</Button>
+                  </div>
+                  <div className="flex min-w-[10rem] flex-col gap-1">
+                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">{active.teamBName || 'Team B'}</p>
+                    <Button className="h-12" onClick={() => director.award('B', 3)}>Correct +200</Button>
+                  </div>
                   <Button className="h-12" variant="outline" onClick={director.skip}>Next</Button>
                   <Button className="h-12 bg-teal text-paper hover:bg-teal/90" onClick={director.beginWager}>Final wager</Button>
                 </>

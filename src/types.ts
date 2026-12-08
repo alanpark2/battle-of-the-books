@@ -131,6 +131,14 @@ export interface PhaseState {
     damageA: number
     damageB: number
     bossName: string
+    bossId: string
+    lastHits: Array<{
+      playerName: string
+      teamId: string
+      teamName: string
+      amount: number
+      at: number
+    }>
   } | null
   sabotage: {
     pool: PoolQuestion[]

@@ -4,6 +4,7 @@ import { Volume2, VolumeX } from 'lucide-react'
 import { BookCover, coverForTitle } from '../components/BookCover.tsx'
 import { BracketBoard } from '../components/BracketBoard.tsx'
 import { Confetti } from '../components/Confetti.tsx'
+import { bossVillainById } from '../lib/bosses.ts'
 import { booksForMode } from '../lib/books.ts'
 import { MINIGAME_LABEL } from '../lib/constants.ts'
 import { useCountdown, useDoc, useQuery } from '../lib/hooks.ts'
@@ -144,7 +145,17 @@ function MatchStage({ match, teams, books, remaining }: { match: Match; teams: T
         {phase.act === 2 && phase.minigame === 'relay' && phase.relay ? (
           <QuestionReveal kicker="Book Relay" text={phase.relay.prompt} book={phase.relay.locked ? 'Locked in' : 'Find the reader who has the book'} answer={phase.relay.locked ? 'The right book is in' : null} />
         ) : null}
-        {phase.act === 2 && phase.minigame === 'boss' && phase.boss ? <BossPanel nameA={a} nameB={b} damageA={phase.boss.damageA} damageB={phase.boss.damageB} title={phase.boss.bossName} /> : null}
+        {phase.act === 2 && phase.minigame === 'boss' && phase.boss ? (
+          <BossPanel
+            nameA={a}
+            nameB={b}
+            damageA={phase.boss.damageA}
+            damageB={phase.boss.damageB}
+            title={phase.boss.bossName}
+            bossId={phase.boss.bossId}
+            lastHits={phase.boss.lastHits ?? []}
+          />
+        ) : null}
         {phase.act === 2 && phase.minigame === 'sabotage' && phase.sabotage ? (
           <div className="w-full max-w-3xl text-center">
             <p className="text-sm uppercase tracking-[0.2em] text-gold">Plot Twist</p>
@@ -255,21 +266,95 @@ function Wheel({ result, spinning }: { result: Match['phaseState']['wheelResult'
   )
 }
 
-function BossPanel({ nameA, nameB, damageA, damageB, title }: { nameA: string; nameB: string; damageA: number; damageB: number; title: string }) {
+function BossPanel({
+  nameA,
+  nameB,
+  damageA,
+  damageB,
+  title,
+  bossId,
+  lastHits,
+}: {
+  nameA: string
+  nameB: string
+  damageA: number
+  damageB: number
+  title: string
+  bossId?: string
+  lastHits: Array<{ playerName: string; teamName: string; amount: number; at: number }>
+}) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 500)
+    return () => window.clearInterval(timer)
+  }, [])
   const total = damageA + damageB
   const left = Math.max(6, 100 - Math.min(100, total / 3))
+  const villain = bossVillainById(bossId)
+  const recent = lastHits.filter((hit) => now - hit.at < 8000).slice(0, 4)
   return (
-    <div className="w-full max-w-3xl text-center">
-      <p className="text-sm uppercase tracking-[0.2em] text-gold">{title}</p>
+    <div className="w-full max-w-4xl text-center">
+      <p className="text-sm uppercase tracking-[0.2em] text-gold">{title || villain.name}</p>
+      <p className="mt-1 text-sm text-paper/70">{villain.blurb}</p>
+      <div className="relative mx-auto mt-4 flex max-w-xl flex-col items-center">
+        <BossSilhouette bossId={villain.id} />
+        <div className="pointer-events-none absolute inset-x-0 top-6 flex flex-col items-center gap-2">
+          {recent.map((hit) => (
+            <motion.p
+              key={`${hit.at}-${hit.playerName}`}
+              className="rounded-full bg-black/50 px-4 py-1 text-lg text-gold"
+              initial={{ opacity: 0, y: 12, scale: 0.9 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+            >
+              {hit.playerName} · {hit.teamName} · +{Math.round(hit.amount)}
+            </motion.p>
+          ))}
+        </div>
+      </div>
       <p className="mt-2 text-lg">Questions are on the Chromebooks.</p>
       <div className="mx-auto mt-4 h-8 max-w-xl overflow-hidden rounded-full bg-white/10">
-        <div className="h-full bg-white" style={{ width: `${left}%` }} />
+        <div className="h-full bg-white transition-[width] duration-500" style={{ width: `${left}%` }} />
       </div>
       <p className="mt-2 text-sm">Still standing</p>
       <div className="mt-8 grid grid-cols-2 gap-6">
         <Meter label={nameA} value={Math.min(100, damageA)} />
         <Meter label={nameB} value={Math.min(100, damageB)} />
       </div>
+    </div>
+  )
+}
+
+function BossSilhouette({ bossId }: { bossId: string }) {
+  // Distinct cloak / horn / hood outlines so each villain reads differently at gym distance.
+  const shape =
+    bossId === 'darth-reader' || bossId === 'dr-doompage'
+      ? 'polygon(18% 92%, 28% 48%, 22% 28%, 38% 8%, 62% 8%, 78% 28%, 72% 48%, 82% 92%)'
+      : bossId === 'lord-foldemort' || bossId === 'voldemark'
+        ? 'polygon(22% 94%, 30% 52%, 18% 34%, 34% 12%, 50% 4%, 66% 12%, 82% 34%, 70% 52%, 78% 94%)'
+        : bossId === 'shelf-gollum' || bossId === 'the-bookinator'
+          ? 'polygon(26% 94%, 34% 58%, 24% 40%, 40% 18%, 60% 18%, 76% 40%, 66% 58%, 74% 94%)'
+          : bossId === 'captain-hookmark' || bossId === 'lex-librarian'
+            ? 'polygon(20% 94%, 28% 50%, 16% 30%, 42% 10%, 70% 16%, 84% 36%, 72% 54%, 80% 94%)'
+            : 'polygon(24% 94%, 32% 54%, 20% 36%, 36% 14%, 64% 14%, 80% 36%, 68% 54%, 76% 94%)'
+
+  return (
+    <div className="relative h-56 w-56 sm:h-64 sm:w-64" aria-hidden>
+      <div
+        className="absolute inset-0 bg-gradient-to-b from-[#1a1024] via-[#05030a] to-black opacity-95"
+        style={{ clipPath: shape, filter: 'drop-shadow(0 0 18px rgba(212, 175, 55, 0.25))' }}
+      />
+      <span className="boss-eye absolute top-[34%] left-[36%] size-4 rounded-full bg-[#ffd76a] shadow-[0_0_16px_#ffd76a]" />
+      <span
+        className="boss-eye absolute top-[34%] right-[36%] size-4 rounded-full bg-[#ffd76a] shadow-[0_0_16px_#ffd76a]"
+        style={{ animationDelay: '0.35s' }}
+      />
+      <style>{`
+        @keyframes boss-blink {
+          0%, 92%, 100% { transform: scaleY(1); opacity: 1; }
+          94%, 96% { transform: scaleY(0.12); opacity: 0.35; }
+        }
+        .boss-eye { animation: boss-blink 3.6s infinite; transform-origin: center; }
+      `}</style>
     </div>
   )
 }

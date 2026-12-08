@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { applyMatchResult, standingsFromTeams } from '../lib/bracket.ts'
 import { adoptBookLabels } from '../lib/bookTitleSync.ts'
+import { pickBossVillain } from '../lib/bosses.ts'
 import { BOOK_TITLES } from '../lib/books.ts'
 import { ACT2_MS, POINTS, SABOTAGE_MS, SHOT_CLOCK_MS, WAGER_ANSWER_MS } from '../lib/constants.ts'
 import { pickSpread, rapidQuestions, relayAssignments, toPool } from '../lib/pick.ts'
@@ -284,6 +285,17 @@ export function useMatchDirector(
         if (answer.kind === 'boss' && next.phaseState.boss) {
           if (onA) next.phaseState.boss.damageA += gain
           else next.phaseState.boss.damageB += gain
+          const teamName = (onA ? next.teamAName : next.teamBName) || (onA ? 'Team A' : 'Team B')
+          next.phaseState.boss.lastHits = [
+            {
+              playerName: answer.playerName,
+              teamId: answer.teamId,
+              teamName,
+              amount: gain,
+              at: Date.now(),
+            },
+            ...(next.phaseState.boss.lastHits ?? []),
+          ].slice(0, 6)
         }
         if (answer.kind === 'sabotage' && next.phaseState.sabotage) {
           if (onA) next.phaseState.sabotage.meterA = Math.min(100, next.phaseState.sabotage.meterA + gain)
@@ -521,7 +533,15 @@ export function useMatchDirector(
         next.phaseState.wheelSpinning = false
         next.phaseState.minigameEndsAt = Date.now() + ACT2_MS[result]
         if (result === 'boss') {
-          next.phaseState.boss = { pool: built.pool, damageA: 0, damageB: 0, bossName: 'Madame Overdue' }
+          const villain = pickBossVillain(Date.now())
+          next.phaseState.boss = {
+            pool: built.pool,
+            damageA: 0,
+            damageB: 0,
+            bossName: villain.name,
+            bossId: villain.id,
+            lastHits: [],
+          }
         } else {
           next.phaseState.sabotage = { pool: built.pool, meterA: 0, meterB: 0, active: null }
         }
