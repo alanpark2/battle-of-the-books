@@ -150,8 +150,9 @@ export function toPool(
     const choices = answerChoices(question, bank, rand)
     if (!choices) continue
     const key = `${question.id}#${pool.length}`
-    keys[key] = choices.findIndex((choice) => answerKey(choice) === answerKey(question.answer))
-    pool.push({ key, text: question.question, choices })
+    const correctIndex = choices.findIndex((choice) => answerKey(choice) === answerKey(question.answer))
+    keys[key] = correctIndex
+    pool.push({ key, text: question.question, choices, correctIndex })
   }
   return { pool, keys }
 }

@@ -8,6 +8,7 @@ import { pickSpread, rapidQuestions, relayAssignments, toPool } from '../lib/pic
 import { loadSecrets, saveSecrets, type HostSecrets, type PendingHostQuestion } from '../lib/secrets.ts'
 import { emptyPhase } from '../lib/phase.ts'
 import { store } from '../lib/store.ts'
+import { majorityPercent, upsertSubmission } from '../lib/wagerVote.ts'
 import type { AnswerDoc, Book, Match, Minigame, Question, SabotageType, Team } from '../types.ts'
 
 export type HostQuestionPreview = {
@@ -359,6 +360,15 @@ export function useMatchDirector(
           next.phaseState.relay.winnerTeamId = answer.teamId
         }
       })
+      const endsAt = liveRef.current?.phaseState.minigameEndsAt ?? 0
+      if (endsAt > Date.now() + 2800) {
+        window.setTimeout(() => {
+          const still = liveRef.current
+          if (!still?.phaseState.relay?.locked) return
+          if ((still.phaseState.minigameEndsAt ?? 0) <= Date.now()) return
+          advanceRelayRound()
+        }, 2500)
+      }
       return
     }
 
@@ -434,54 +444,94 @@ export function useMatchDirector(
     }
 
     if (answer.kind === 'wager' && phase.wager && secrets.wager && (answer.key === 'wager-text' || answer.key === 'wager-lock')) {
-      if (!phase.wager.questionRevealed) return
+      if (!phase.wager.questionRevealed || phase.wager.resolved) return
       const side = answer.teamId === current.teamAId ? 'A' : answer.teamId === current.teamBId ? 'B' : null
       if (!side) return
-      const locked = side === 'A' ? phase.wager.answerLockedA : phase.wager.answerLockedB
-      if (locked) return
       const expired = phase.wager.answerEndsAt !== null && answer.at > phase.wager.answerEndsAt + 750
+      if (expired && answer.key === 'wager-text') return
       edit((next) => {
         const wager = next.phaseState.wager
-        if (!wager) return
-        const already = side === 'A' ? wager.answerLockedA : wager.answerLockedB
-        if (already) return
-        const previousAt = side === 'A' ? (wager.answerAtA ?? 0) : (wager.answerAtB ?? 0)
-        if (!expired && answer.at >= previousAt) {
-          if (side === 'A') {
-            wager.answerTextA = answer.choice
-            wager.answerByA = answer.playerName
-            wager.answerAtA = answer.at
-          } else {
-            wager.answerTextB = answer.choice
-            wager.answerByB = answer.playerName
-            wager.answerAtB = answer.at
-          }
-        }
-        if (answer.key === 'wager-lock') {
-          if (side === 'A') wager.answerLockedA = true
-          else wager.answerLockedB = true
+        if (!wager || wager.resolved) return
+        const list = side === 'A' ? wager.submissionsA : wager.submissionsB
+        const nextList = upsertSubmission(list ?? [], {
+          playerId: answer.playerId,
+          playerName: answer.playerName,
+          text: answer.choice,
+          at: answer.at,
+        })
+        if (side === 'A') {
+          wager.submissionsA = nextList
+          wager.answerTextA = answer.choice
+          wager.answerByA = answer.playerName
+          wager.answerAtA = answer.at
+        } else {
+          wager.submissionsB = nextList
+          wager.answerTextB = answer.choice
+          wager.answerByB = answer.playerName
+          wager.answerAtB = answer.at
         }
       })
       return
     }
 
     if (answer.kind === 'wager' && phase.wager && secrets.wager && answer.wagerPercent !== null) {
+      if (phase.wager.questionRevealed || phase.wager.resolved) return
       const percent = Math.max(0, Math.min(50, Math.round(answer.wagerPercent)))
-      if (answer.teamId === current.teamAId && secrets.wager.percentA === null) secrets.wager.percentA = percent
-      if (answer.teamId === current.teamBId && secrets.wager.percentB === null) secrets.wager.percentB = percent
-      remember(secrets)
       edit((next) => {
-        if (!next.phaseState.wager) return
+        const wager = next.phaseState.wager
+        if (!wager || wager.questionRevealed) return
         if (answer.teamId === next.teamAId) {
-          next.phaseState.wager.lockedA = true
-          next.phaseState.wager.percentA = percent
+          wager.votesA = { ...(wager.votesA ?? {}), [answer.playerId]: percent }
+          wager.percentA = majorityPercent(wager.votesA)
         }
         if (answer.teamId === next.teamBId) {
-          next.phaseState.wager.lockedB = true
-          next.phaseState.wager.percentB = percent
+          wager.votesB = { ...(wager.votesB ?? {}), [answer.playerId]: percent }
+          wager.percentB = majorityPercent(wager.votesB)
         }
       })
     }
+  }
+
+  function dealRelayPrompt() {
+    const current = liveRef.current
+    if (!current) return false
+    const fromBooks = [...new Set(booksRef.current.map((book) => book.title.trim()).filter(Boolean))]
+    const titles = fromBooks.length > 0 ? fromBooks : BOOK_TITLES
+    const [question] = pickSpread(bankRef.current, 1, { exclude: excludeSet() })
+    if (!question) {
+      setError('Book Relay needs another unused question.')
+      return false
+    }
+    const secrets = secretsRef.current
+    secrets.relayAnswer = question.bookTitle
+    secrets.crib = `Relay answer: ${question.bookTitle}`
+    remember(secrets, true)
+    void consume([question])
+    const assignments = {
+      ...relayAssignments(playersFor(current, current.teamAId), question.bookTitle, titles),
+      ...relayAssignments(playersFor(current, current.teamBId), question.bookTitle, titles),
+    }
+    const priorRound = current.phaseState.relay?.round ?? 0
+    edit((next) => {
+      next.phaseState.minigame = 'relay'
+      next.phaseState.minigameStarted = true
+      next.phaseState.wheelSpinning = false
+      next.phaseState.relay = {
+        prompt: question.question,
+        assignments,
+        winnerTeamId: null,
+        locked: false,
+        round: priorRound + 1,
+      }
+    })
+    return true
+  }
+
+  function advanceRelayRound() {
+    const current = liveRef.current
+    if (!current || current.phaseState.minigame !== 'relay') return
+    if ((current.phaseState.minigameEndsAt ?? 0) <= Date.now()) return
+    dealRelayPrompt()
   }
 
   return {
@@ -575,39 +625,19 @@ export function useMatchDirector(
         next.phaseState.minigame = null
       })
     },
+    nextRelay() {
+      advanceRelayRound()
+    },
     startMinigame() {
       const current = liveRef.current
       if (!current?.phaseState.wheelResult) return
       const result = current.phaseState.wheelResult
-      const fromBooks = [...new Set(booksRef.current.map((book) => book.title.trim()).filter(Boolean))]
-      const titles = fromBooks.length > 0 ? fromBooks : BOOK_TITLES
       if (result === 'relay') {
-        const [question] = pickSpread(bankRef.current, 1, { exclude: excludeSet() })
-        if (!question) {
-          setError('Book Relay needs an unused question.')
-          return
-        }
-        const secrets = secretsRef.current
-        secrets.relayAnswer = question.bookTitle
-        secrets.crib = `Relay answer: ${question.bookTitle}`
-        remember(secrets, true)
-        void consume([question])
-        const assignments = {
-          ...relayAssignments(playersFor(current, current.teamAId), question.bookTitle, titles),
-          ...relayAssignments(playersFor(current, current.teamBId), question.bookTitle, titles),
-        }
         edit((next) => {
-          next.phaseState.minigame = 'relay'
-          next.phaseState.minigameStarted = true
-          next.phaseState.wheelSpinning = false
           next.phaseState.minigameEndsAt = Date.now() + ACT2_MS.relay
-          next.phaseState.relay = {
-            prompt: question.question,
-            assignments,
-            winnerTeamId: null,
-            locked: false,
-          }
+          next.phaseState.relay = null
         })
+        if (!dealRelayPrompt()) return
         return
       }
       const questions = pickSpread(rapidQuestions(bankRef.current), 12, { exclude: excludeSet() })
@@ -708,10 +738,14 @@ export function useMatchDirector(
           resolved: false,
           percentA: null,
           percentB: null,
+          votesA: {},
+          votesB: {},
           correctA: null,
           correctB: null,
           deltaA: null,
           deltaB: null,
+          submissionsA: [],
+          submissionsB: [],
           answerTextA: '',
           answerTextB: '',
           answerAtA: null,
@@ -727,14 +761,18 @@ export function useMatchDirector(
     revealWager() {
       const secrets = secretsRef.current
       if (!secrets.wager) return
+      const current = liveRef.current?.phaseState.wager
+      const frozenA = majorityPercent(current?.votesA) ?? current?.percentA ?? 0
+      const frozenB = majorityPercent(current?.votesB) ?? current?.percentB ?? 0
+      secrets.wager.percentA = frozenA
+      secrets.wager.percentB = frozenB
+      remember(secrets, true)
       const endsAt = Date.now() + WAGER_ANSWER_MS
       if (wagerTimerRef.current) window.clearTimeout(wagerTimerRef.current)
       wagerTimerRef.current = window.setTimeout(() => {
         edit((next) => {
           const wager = next.phaseState.wager
           if (!wager || !wager.questionRevealed || wager.resolved) return
-          wager.answerLockedA = true
-          wager.answerLockedB = true
           next.phaseState.timerEndsAt = null
         })
       }, WAGER_ANSWER_MS + 400)
@@ -743,6 +781,10 @@ export function useMatchDirector(
         next.phaseState.timerEndsAt = endsAt
         next.phaseState.wager.answerEndsAt = endsAt
         next.phaseState.wager.questionRevealed = true
+        next.phaseState.wager.lockedA = true
+        next.phaseState.wager.lockedB = true
+        next.phaseState.wager.percentA = frozenA
+        next.phaseState.wager.percentB = frozenB
         next.phaseState.wager.question = {
           id: 'wager',
           text: secrets.wager?.prompt ?? '',

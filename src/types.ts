@@ -94,6 +94,8 @@ export interface PoolQuestion {
   key: string
   text: string
   choices: string[]
+  /** Index of the correct choice in `choices` (used by Chromebooks to advance the two-button UI). */
+  correctIndex: number
 }
 
 export interface RelayAssignment {
@@ -125,6 +127,7 @@ export interface PhaseState {
     assignments: Record<string, RelayAssignment>
     winnerTeamId: string | null
     locked: boolean
+    round: number
   } | null
   boss: {
     pool: PoolQuestion[]
@@ -152,15 +155,21 @@ export interface PhaseState {
     bookTitle: string
     question: PublicQuestion | null
     questionRevealed: boolean
+    /** True once the plot question is revealed and team percents are frozen. */
     lockedA: boolean
     lockedB: boolean
     resolved: boolean
     percentA: number | null
     percentB: number | null
+    votesA: Record<string, number>
+    votesB: Record<string, number>
     correctA: boolean | null
     correctB: boolean | null
     deltaA: number | null
     deltaB: number | null
+    submissionsA: Array<{ playerId: string; playerName: string; text: string; at: number }>
+    submissionsB: Array<{ playerId: string; playerName: string; text: string; at: number }>
+    /** Legacy single-answer fields kept as the newest submission snapshot for older displays. */
     answerTextA: string
     answerTextB: string
     answerAtA: number | null

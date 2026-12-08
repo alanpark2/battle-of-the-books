@@ -181,10 +181,20 @@ function MatchStage({ match, teams, books, remaining }: { match: Match; teams: T
               <span>{phase.wager.bookTitle}</span>
             </h2>
             {!phase.wager.questionRevealed ? (
-              <p className="mt-4 text-xl">{phase.wager.lockedA ? `${a} locked a wager` : `${a} is wagering`} · {phase.wager.lockedB ? `${b} locked a wager` : `${b} is wagering`}</p>
+              <p className="mt-4 text-xl">
+                {a}: {phase.wager.percentA === null ? 'voting…' : `${phase.wager.percentA}%`}
+                {' · '}
+                {b}: {phase.wager.percentB === null ? 'voting…' : `${phase.wager.percentB}%`}
+              </p>
             ) : null}
             {phase.wager.questionRevealed && !phase.wager.resolved ? (
-              <p className="mt-4 text-xl">{phase.wager.answerLockedA ? `${a} locked an answer` : `${a} is writing`} · {phase.wager.answerLockedB ? `${b} locked an answer` : `${b} is writing`}</p>
+              <p className="mt-4 text-xl">
+                {a}: {(phase.wager.submissionsA?.length ?? 0) || 'no'} answer{(phase.wager.submissionsA?.length ?? 0) === 1 ? '' : 's'}
+                {' · '}
+                {b}: {(phase.wager.submissionsB?.length ?? 0) || 'no'} answer{(phase.wager.submissionsB?.length ?? 0) === 1 ? '' : 's'}
+                {' · '}
+                Wagers locked at {phase.wager.percentA ?? 0}% / {phase.wager.percentB ?? 0}%
+              </p>
             ) : null}
             {phase.wager.questionRevealed && phase.wager.question ? (
               <motion.p key={phase.wager.question.text} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="mt-8 font-display text-4xl">

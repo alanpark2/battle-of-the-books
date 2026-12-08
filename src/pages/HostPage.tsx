@@ -172,6 +172,7 @@ function Console() {
 
       {active ? (
         <section className="space-y-4 rounded-3xl border border-ink/10 bg-white p-4">
+          <ActBriefing act={active.phaseState.act} wager={Boolean(active.phaseState.wager)} minigame={active.phaseState.minigame} />
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="text-xs uppercase tracking-[0.16em] text-ink/50">{active.label} · Act {active.phaseState.act}</p>
@@ -268,6 +269,11 @@ function Console() {
                 <Button className="h-12" onClick={director.startMinigame} disabled={!active.phaseState.wheelResult || active.phaseState.minigameStarted}>
                   Start {active.phaseState.wheelResult ? MINIGAME_LABEL[active.phaseState.wheelResult] : 'minigame'}
                 </Button>
+                {active.phaseState.minigame === 'relay' ? (
+                  <Button className="h-12" variant="outline" onClick={director.nextRelay} disabled={!active.phaseState.minigameStarted}>
+                    Next relay question
+                  </Button>
+                ) : null}
                 <Button className="h-12" variant="outline" onClick={director.endMinigame}>Continue to Act 3</Button>
               </div>
               {active.phaseState.boss ? (
@@ -280,7 +286,14 @@ function Console() {
                 </p>
               ) : null}
               {active.phaseState.sabotage ? <p className="text-sm">Power meters {Math.round(active.phaseState.sabotage.meterA)}% – {Math.round(active.phaseState.sabotage.meterB)}%. Full meter unlocks Blizzard, Scramble, or a 15% Point Heist.</p> : null}
-              {active.phaseState.relay?.locked ? <p className="text-sm">Relay locked by {active.phaseState.relay.winnerTeamId === active.teamAId ? active.teamAName : active.teamBName}.</p> : null}
+              {active.phaseState.relay ? (
+                <p className="text-sm">
+                  Relay round {active.phaseState.relay.round || 1}.
+                  {active.phaseState.relay.locked
+                    ? ` Locked by ${active.phaseState.relay.winnerTeamId === active.teamAId ? active.teamAName : active.teamBName}. Next prompt auto-deals while time remains, or tap Next relay question.`
+                    : ' First team to find the real book title scores +150.'}
+                </p>
+              ) : null}
             </div>
           ) : null}
           {active.phaseState.act === 3 ? (
@@ -292,8 +305,17 @@ function Console() {
                       Reveal Difficult Question ({active.phaseState.act3Index}/{active.phaseState.act3Total})
                     </Button>
                     <Button className="h-12" variant="outline" onClick={director.skip}>Next</Button>
-                    <Button className="h-12 bg-teal text-paper hover:bg-teal/90" onClick={director.beginWager}>Final wager</Button>
+                    <Button
+                      className="h-12 bg-teal text-paper hover:bg-teal/90"
+                      onClick={director.beginWager}
+                      disabled={active.phaseState.act3Index < active.phaseState.act3Total}
+                    >
+                      Final wager
+                    </Button>
                   </div>
+                  <p className="text-sm text-ink/70">
+                    Finish all three difficult questions first (Reveal → award → Next). Then Final wager starts the percent vote and plot question.
+                  </p>
                   <div>
                     <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
                       Award points · mirrored for a host facing the teams (B left, A right)
@@ -314,10 +336,12 @@ function Console() {
                 </>
               ) : (
                 <div className="w-full space-y-3">
-                  <Button className="h-12" onClick={director.revealWager} disabled={active.phaseState.wager.questionRevealed}>Reveal the plot question</Button>
+                  <Button className="h-12" onClick={director.revealWager} disabled={active.phaseState.wager.questionRevealed}>
+                    Reveal the plot question
+                  </Button>
                   <p className="flex flex-wrap items-center gap-2 text-sm text-ink/70">
                     {active.phaseState.wager.questionRevealed ? (
-                      'Teams have 25 seconds to type one shared answer. A partial name such as “harry p.” can still be correct. Projector scores stay put until both teams are judged.'
+                      'Players submit their own answers for 25 seconds. Mark each team correct/incorrect using the ordered list. Scores change only after both teams are judged.'
                     ) : (
                       <>
                         <BookCover
@@ -325,10 +349,27 @@ function Console() {
                           imageUrl={coverForTitle(shelf, active.phaseState.wager.bookTitle)}
                           className="h-10 w-8"
                         />
-                        <span>Book on screen: {active.phaseState.wager.bookTitle}. Teams lock a secret percent, then you reveal the question.</span>
+                        <span>
+                          Book on screen: {active.phaseState.wager.bookTitle}. Wait while teammates vote a percent
+                          (shown as the majority). Then reveal the question to freeze those percents.
+                        </span>
                       </>
                     )}
                   </p>
+                  {active.phaseState.wager.resolved ? (
+                    <p className="text-sm font-semibold text-teal">
+                      Wager resolved: {active.teamBName} {active.phaseState.wager.deltaB && active.phaseState.wager.deltaB > 0 ? '+' : ''}
+                      {active.phaseState.wager.deltaB ?? 0}, {active.teamAName}{' '}
+                      {active.phaseState.wager.deltaA && active.phaseState.wager.deltaA > 0 ? '+' : ''}
+                      {active.phaseState.wager.deltaA ?? 0}.
+                    </p>
+                  ) : active.phaseState.wager.questionRevealed ? (
+                    <p className="text-sm text-ink/70">
+                      {(active.phaseState.wager.correctA === null || active.phaseState.wager.correctB === null)
+                        ? 'Scores stay put until you judge both teams.'
+                        : null}
+                    </p>
+                  ) : null}
                   <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
                     Judge answers · mirrored for a host facing the teams (B left, A right)
                   </p>
@@ -337,10 +378,9 @@ function Console() {
                       label="Team B"
                       team={active.teamBName ?? 'Team B'}
                       percent={active.phaseState.wager.percentB}
+                      votes={Object.keys(active.phaseState.wager.votesB ?? {}).length}
                       percentLocked={active.phaseState.wager.lockedB}
-                      text={active.phaseState.wager.answerTextB}
-                      by={active.phaseState.wager.answerByB}
-                      locked={active.phaseState.wager.answerLockedB}
+                      submissions={active.phaseState.wager.submissionsB ?? []}
                       judged={active.phaseState.wager.correctB}
                       revealed={active.phaseState.wager.questionRevealed}
                       onCorrect={() => director.gradeWager('B', true)}
@@ -350,10 +390,9 @@ function Console() {
                       label="Team A"
                       team={active.teamAName ?? 'Team A'}
                       percent={active.phaseState.wager.percentA}
+                      votes={Object.keys(active.phaseState.wager.votesA ?? {}).length}
                       percentLocked={active.phaseState.wager.lockedA}
-                      text={active.phaseState.wager.answerTextA}
-                      by={active.phaseState.wager.answerByA}
-                      locked={active.phaseState.wager.answerLockedA}
+                      submissions={active.phaseState.wager.submissionsA ?? []}
                       judged={active.phaseState.wager.correctA}
                       revealed={active.phaseState.wager.questionRevealed}
                       onCorrect={() => director.gradeWager('A', true)}
@@ -484,14 +523,45 @@ function AwardPad({
   )
 }
 
+function ActBriefing({
+  act,
+  wager,
+  minigame,
+}: {
+  act: 1 | 2 | 3
+  wager: boolean
+  minigame: string | null
+}) {
+  const copy =
+    act === 1
+      ? 'Act 1 · Buzz in. Reveal a question, award Correct (or Steal), then Next. Shot clock is optional.'
+      : act === 2
+        ? minigame === 'relay'
+          ? 'Act 2 · Book Relay. Spin → Start. First team to tap the real book title scores +150. Next prompt auto-deals while time remains; use Next relay question anytime.'
+          : minigame === 'boss'
+            ? 'Act 2 · Boss Rush. Chromebooks show two answers at a time; a miss slides in the next choice. Correct hits deal damage (100 ÷ team size).'
+            : minigame === 'sabotage'
+              ? 'Act 2 · Plot Twist. Same two-choice rapid play. Fill the meter to cast Blizzard, Scramble, or Point Heist on the other team.'
+              : 'Act 2 · Spin the wheel, then Start. Relay is a book hunt; Boss/Plot Twist are rapid Chromebook rounds.'
+        : wager
+          ? 'Final wager · Teammates vote a percent (majority wins). Reveal freezes those percents and opens the plot question. Judge both teams — scores update only after both are marked.'
+          : 'Act 3 · Three difficult questions with double points. Reveal → award → Next. After the third, tap Final wager.'
+
+  return (
+    <div className="rounded-2xl border border-teal/30 bg-teal/10 px-4 py-3 text-sm text-ink">
+      <p className="font-semibold text-teal">Host instructions</p>
+      <p className="mt-1 leading-relaxed">{copy}</p>
+    </div>
+  )
+}
+
 function Judgment({
   label,
   team,
   percent,
+  votes,
   percentLocked,
-  text,
-  by,
-  locked,
+  submissions,
   judged,
   revealed,
   onCorrect,
@@ -500,10 +570,9 @@ function Judgment({
   label: string
   team: string
   percent: number | null
+  votes: number
   percentLocked: boolean
-  text: string
-  by: string | null
-  locked: boolean
+  submissions: Array<{ playerId: string; playerName: string; text: string; at: number }>
   judged: boolean | null
   revealed: boolean
   onCorrect: () => void
@@ -512,9 +581,27 @@ function Judgment({
   return (
     <div className="rounded-2xl border border-ink/10 bg-paper p-3">
       <p className="font-semibold">{label}: {team}</p>
-      <p className="text-sm text-ink/60">{percentLocked ? `${percent ?? 0}% wager locked` : 'Percent still open'}</p>
-      <p className="mt-2 min-h-12 text-lg">“{(text ?? '').trim() || 'No answer yet'}”</p>
-      <p className="text-sm text-ink/60">{locked ? 'Answer locked' : by ? `${by} is typing` : 'Waiting for an answer'}</p>
+      <p className="text-sm text-ink/60">
+        {percentLocked
+          ? `${percent ?? 0}% wager locked${votes ? ` · ${votes} vote${votes === 1 ? '' : 's'}` : ''}`
+          : votes
+            ? `Leading vote ${percent ?? 0}% · ${votes} vote${votes === 1 ? '' : 's'}`
+            : 'Waiting for percent votes'}
+      </p>
+      <ol className="mt-2 space-y-2">
+        {submissions.length === 0 ? (
+          <li className="min-h-10 text-lg text-ink/50">{revealed ? 'No answers yet' : 'Answers open after Reveal'}</li>
+        ) : (
+          submissions.map((entry, index) => (
+            <li key={entry.playerId} className="rounded-xl bg-white/80 px-3 py-2">
+              <p className="text-xs uppercase tracking-[0.12em] text-ink/45">
+                #{index + 1} · {entry.playerName}
+              </p>
+              <p className="text-lg">“{entry.text.trim() || '…'}”</p>
+            </li>
+          ))
+        )}
+      </ol>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button className="h-12" disabled={!revealed || judged !== null} onClick={onCorrect}>{label} Correct</Button>
         <Button className="h-12" variant="outline" disabled={!revealed || judged !== null} onClick={onIncorrect}>{label} Incorrect</Button>

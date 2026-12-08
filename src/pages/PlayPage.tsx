@@ -8,6 +8,7 @@ import { booksForMode } from '../lib/books.ts'
 import { useCountdown, useDoc, useQuery } from '../lib/hooks.ts'
 import { useStudentSession } from '../lib/studentSession.tsx'
 import { store } from '../lib/store.ts'
+import { majorityPercent } from '../lib/wagerVote.ts'
 import type { AnswerDoc, Book, DemoBook, Match, SabotageType } from '../types.ts'
 
 export function PlayPage() {
@@ -137,23 +138,18 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
   const againstMe = Boolean(activeSabotage && activeSabotage.againstTeamId === teamId && activeSabotage.endsAt > now)
   const frosted = Boolean(againstMe && activeSabotage?.type === 'blizzard' && cleared !== activeSabotage.endsAt)
   const scrambled = Boolean(againstMe && activeSabotage?.type === 'scramble')
-  const order = useMemo(() => {
-    if (!question) return []
-    if (!scrambled || !activeSabotage) return question.choices.map((_, choice) => choice)
-    return seededOrder(question.choices.length, activeSabotage.endsAt + index + scrambleTick * 97)
-  }, [question, scrambled, activeSabotage, index, scrambleTick])
 
   useEffect(() => {
     setIndex(0)
     setSent(null)
-  }, [phase.minigame, phase.minigameEndsAt])
+  }, [phase.minigame, phase.minigameEndsAt, phase.relay?.round])
 
   useEffect(() => {
     if (!scrambled) {
       setScrambleTick(0)
       return
     }
-    const timer = window.setInterval(() => setScrambleTick((value) => value + 1), 650)
+    const timer = window.setInterval(() => setScrambleTick((value) => value + 1), 700)
     return () => window.clearInterval(timer)
   }, [scrambled, activeSabotage?.endsAt])
 
@@ -195,54 +191,60 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
       {phase.act === 2 && phase.minigame === 'relay' && phase.relay ? (
         <div className={scrambled ? 'scramble' : ''}>
           {scrambled ? <p className="scramble-banner">Scramble! Answers keep jumping</p> : null}
-          <p className="text-sm uppercase tracking-[0.16em] text-gold">Book Relay {remaining ? `· ${Math.ceil(remaining / 1000)}s` : ''}</p>
-          <h2 className={`mt-2 font-display text-3xl ${scrambled ? 'scramble-glitch' : ''}`}>Who has the book?</h2>
-          {assignment ? (
-            <div className="mt-4 grid gap-2">
-              {(scrambled
-                ? seededOrder(assignment.options.length, (activeSabotage?.endsAt ?? 0) + scrambleTick * 91).map((slot) => assignment.options[slot])
-                : assignment.options
-              ).map((option) => (
-                <Button key={`${option}-${scrambleTick}`} className="h-auto min-h-14 justify-start gap-3 whitespace-normal bg-white py-3 text-left text-lg text-ink" onClick={() => void send({ kind: 'relay', key: 'relay', choice: option, choiceIndex: null, wagerPercent: null })}>
-                  <BookCover title={option} imageUrl={coverForTitle(shelf, option)} className="h-12 w-9" />
-                  <span className={scrambled ? 'scramble-glitch' : undefined}>{option}</span>
-                </Button>
-              ))}
-            </div>
+          <p className="text-sm uppercase tracking-[0.16em] text-gold">
+            Book Relay · round {phase.relay.round || 1}
+            {remaining ? ` · ${Math.ceil(remaining / 1000)}s` : ''}
+          </p>
+          <h2 className={`mt-2 font-display text-3xl ${scrambled ? 'scramble-glitch' : ''}`}>{phase.relay.prompt || 'Who has the book?'}</h2>
+          {phase.relay.locked ? (
+            <p className="mt-4 text-lg text-gold">
+              Locked by {phase.relay.winnerTeamId === match.teamAId ? match.teamAName : match.teamBName}. Next prompt coming while the timer runs…
+            </p>
+          ) : assignment ? (
+            <DualChoiceBoard
+              key={`relay-${phase.relay.round}-${phase.relay.prompt}`}
+              scrambled={scrambled}
+              scrambleTick={scrambleTick}
+              seed={activeSabotage?.endsAt ?? phase.relay.round}
+              options={assignment.options}
+              correctOption={null}
+              cover
+              books={shelf}
+              onPick={(option) => void send({ kind: 'relay', key: `relay-${phase.relay?.round || 1}`, choice: option, choiceIndex: null, wagerPercent: null })}
+            />
           ) : (
             <p className="mt-4">You joined after the relay was dealt. Help your team talk it through.</p>
           )}
-          {phase.relay.locked ? <p className="mt-3">Locked. Eyes up.</p> : null}
         </div>
       ) : null}
       {phase.act === 2 && question && (phase.minigame === 'boss' || phase.minigame === 'sabotage') ? (
         <div className={scrambled ? 'scramble space-y-3' : 'space-y-3'}>
-          {scrambled ? <p className="scramble-banner">Scramble! Buttons reshuffle — stay sharp</p> : null}
+          {scrambled ? <p className="scramble-banner">Scramble! Buttons scatter and keep moving</p> : null}
           <p className="text-sm uppercase tracking-[0.16em] text-gold">
             {phase.minigame === 'boss' ? 'Boss Rush' : 'Plot Twist'} {remaining ? `· ${Math.ceil(remaining / 1000)}s` : ''}
           </p>
           <h2 className={`font-display text-3xl ${scrambled ? 'scramble-glitch' : ''}`}>{question.text}</h2>
-          <p className="text-sm text-paper/70">A correct answer is worth {Math.max(1, Math.round(100 / teammates))} for a team of {teammates}.</p>
-          <div className="grid gap-2">
-            {order.map((choice) => (
-              <Button
-                key={`${question.key}-${choice}-${scrambleTick}`}
-                className="h-auto min-h-14 whitespace-normal bg-white py-3 text-left text-base text-ink"
-                onClick={() => {
-                  void send({
-                    kind: phase.minigame === 'boss' ? 'boss' : 'sabotage',
-                    key: question.key,
-                    choice: question.choices[choice],
-                    choiceIndex: choice,
-                    wagerPercent: null,
-                  })
-                  setIndex((value) => value + 1)
-                }}
-              >
-                <span className={scrambled ? 'scramble-glitch' : undefined}>{question.choices[choice]}</span>
-              </Button>
-            ))}
-          </div>
+          <p className="text-sm text-paper/70">
+            Two answers at a time. A miss brings in the next choice. Correct is worth {Math.max(1, Math.round(100 / teammates))} for a team of {teammates}.
+          </p>
+          <DualChoiceBoard
+            key={question.key}
+            scrambled={scrambled}
+            scrambleTick={scrambleTick}
+            seed={(activeSabotage?.endsAt ?? 1) + index}
+            options={question.choices}
+            correctOption={question.choices[question.correctIndex] ?? null}
+            onPick={(label, choiceIndex) => {
+              void send({
+                kind: phase.minigame === 'boss' ? 'boss' : 'sabotage',
+                key: question.key,
+                choice: label,
+                choiceIndex,
+                wagerPercent: null,
+              })
+              if (choiceIndex === question.correctIndex) setIndex((value) => value + 1)
+            }}
+          />
           {phase.minigame === 'sabotage' && phase.sabotage ? (
             <Power
               meter={teamId === match.teamAId ? phase.sabotage.meterA : phase.sabotage.meterB}
@@ -284,16 +286,12 @@ function FinalWager({
 }) {
   const wager = match.phaseState.wager
   const mine = teamId === match.teamAId
-  const remote = (mine ? wager?.answerTextA : wager?.answerTextB) ?? ''
-  const by = mine ? wager?.answerByA : wager?.answerByB
-  const textLocked = Boolean(mine ? wager?.answerLockedA : wager?.answerLockedB)
-  const percentLocked = Boolean(mine ? wager?.lockedA : wager?.lockedB)
-  const percent = mine ? wager?.percentA : wager?.percentB
-  const [draft, setDraft] = useState(remote)
-  const [focused, setFocused] = useState(false)
+  const votes = (mine ? wager?.votesA : wager?.votesB) ?? {}
+  const teamPercent = majorityPercent(votes)
+  const votingClosed = Boolean(mine ? wager?.lockedA : wager?.lockedB) || Boolean(wager?.questionRevealed)
+  const [draft, setDraft] = useState('')
+  const [voted, setVoted] = useState(false)
   const draftRef = useRef(draft)
-  const timer = useRef<number | null>(null)
-  const lockedSent = useRef(false)
   const sendRef = useRef(onSend)
   draftRef.current = draft
   sendRef.current = onSend
@@ -301,33 +299,14 @@ function FinalWager({
   const seconds = remaining === null ? null : Math.ceil(remaining / 1000)
 
   useEffect(() => {
-    if (textLocked || !focused) setDraft(remote)
-  }, [remote, focused, textLocked])
-
-  useEffect(() => {
-    if (!wager?.questionRevealed || textLocked || lockedSent.current) return
+    if (!wager?.questionRevealed || wager.resolved) return
     if (remaining === null || remaining > 0) return
-    lockedSent.current = true
-    if (timer.current) window.clearTimeout(timer.current)
-    void sendRef.current({ kind: 'wager', key: 'wager-lock', choice: draftRef.current, choiceIndex: null, wagerPercent: null })
-  }, [remaining, textLocked, wager?.questionRevealed])
+    if (!draftRef.current.trim()) return
+    void sendRef.current({ kind: 'wager', key: 'wager-text', choice: draftRef.current, choiceIndex: null, wagerPercent: null })
+  }, [remaining, wager?.questionRevealed, wager?.resolved])
 
   if (!wager) return null
-
-  function publish(value: string, lock: boolean) {
-    if (timer.current) {
-      window.clearTimeout(timer.current)
-      timer.current = null
-    }
-    if (lock) lockedSent.current = true
-    void sendRef.current({
-      kind: 'wager',
-      key: lock ? 'wager-lock' : 'wager-text',
-      choice: value,
-      choiceIndex: null,
-      wagerPercent: null,
-    })
-  }
+  const voteCount = Object.keys(votes).length
 
   return (
     <div className="space-y-3">
@@ -337,66 +316,135 @@ function FinalWager({
         <span>{wager.bookTitle}</span>
       </h2>
       {!wager.questionRevealed ? (
-        percentLocked ? (
-          <p>Your team locked {percent ?? 0}%. When the question appears, write one answer together.</p>
-        ) : (
-          <>
-            <label className="block text-sm" htmlFor="wager">Wager {wagerPercent}% of your score</label>
-            <input id="wager" type="range" min={0} max={50} value={wagerPercent} onChange={(event) => onWagerPercent(Number(event.target.value))} className="w-full" />
-            <Button className="h-12 bg-gold text-ink" onClick={() => void onSend({ kind: 'wager', key: 'wager', choice: `${wagerPercent}%`, choiceIndex: null, wagerPercent })}>
-              Lock wager
-            </Button>
-            <p className="text-sm text-paper/70">Lock the percent before the question. Then the whole team shares one typed answer.</p>
-          </>
-        )
+        <>
+          <p className="text-lg">
+            Team wager so far:{' '}
+            <strong>{teamPercent === null ? 'no votes yet' : `${teamPercent}%`}</strong>
+            {voteCount ? ` · ${voteCount} vote${voteCount === 1 ? '' : 's'}` : ''}
+          </p>
+          {votingClosed ? (
+            <p>Voting is closed. Wait for the plot question.</p>
+          ) : (
+            <>
+              <label className="block text-sm" htmlFor="wager">Your vote: {wagerPercent}% of your score</label>
+              <input id="wager" type="range" min={0} max={50} value={wagerPercent} onChange={(event) => onWagerPercent(Number(event.target.value))} className="w-full" />
+              <Button
+                className="h-12 bg-gold text-ink"
+                onClick={() => {
+                  setVoted(true)
+                  void onSend({ kind: 'wager', key: 'wager', choice: `${wagerPercent}%`, choiceIndex: null, wagerPercent })
+                }}
+              >
+                {voted ? 'Update my wager vote' : 'Submit my wager vote'}
+              </Button>
+              <p className="text-sm text-paper/70">Everyone on the team votes. Chromebooks show the most common percent. The host freezes that number when revealing the question.</p>
+            </>
+          )}
+        </>
       ) : (
         <>
           <p className="font-display text-5xl">{wager.resolved ? 'Judged' : seconds}</p>
+          <p className="text-sm text-gold">Team wager locked at {mine ? wager.percentA : wager.percentB}%</p>
           <p className="text-xl">{wager.question?.text}</p>
-          <label className="block text-sm" htmlFor="team-answer">One answer for the whole team</label>
+          <label className="block text-sm" htmlFor="team-answer">Your answer (everyone can submit)</label>
           <Textarea
             id="team-answer"
-            value={textLocked ? remote : draft}
+            value={draft}
             maxLength={180}
-            readOnly={textLocked || wager.resolved}
+            readOnly={wager.resolved}
             className="min-h-24 bg-white text-lg text-ink"
-            placeholder="Type the team's answer"
-            onFocus={() => setFocused(true)}
-            onBlur={() => {
-              setFocused(false)
-              if (!textLocked && !wager.resolved && draftRef.current !== remote) publish(draftRef.current, false)
-            }}
+            placeholder="Type your answer"
             onChange={(event) => {
-              const value = event.target.value
-              setDraft(value)
-              draftRef.current = value
-              if (textLocked || wager.resolved) return
-              if (timer.current) window.clearTimeout(timer.current)
-              timer.current = window.setTimeout(() => {
-                timer.current = null
-                void sendRef.current({
-                  kind: 'wager',
-                  key: 'wager-text',
-                  choice: value,
-                  choiceIndex: null,
-                  wagerPercent: null,
-                })
-              }, 400)
+              setDraft(event.target.value)
+              draftRef.current = event.target.value
             }}
           />
-          <p className="text-sm text-paper/70">
-            {textLocked
-              ? 'Locked. The host can accept a partial name or a typo.'
-              : by
-                ? `${by} is writing. Anyone on your team can change it until you lock.`
-                : 'Anyone on your team can type. Teammates see it as you go.'}
-          </p>
-          {textLocked || wager.resolved ? null : (
-            <Button className="h-12 bg-gold text-ink" onClick={() => publish(draftRef.current, true)}>Lock team answer</Button>
+          <p className="text-sm text-paper/70">Submit your own answer. The host sees every submission in order and can credit the first good one.</p>
+          {wager.resolved ? (
+            <p>Judged. Eyes on the big screen for the score.</p>
+          ) : (
+            <Button
+              className="h-12 bg-gold text-ink"
+              disabled={!draft.trim()}
+              onClick={() => void onSend({ kind: 'wager', key: 'wager-text', choice: draft.trim(), choiceIndex: null, wagerPercent: null })}
+            >
+              Submit my answer
+            </Button>
           )}
-          {wager.resolved ? <p>Judged. Eyes on the big screen for the score.</p> : null}
         </>
       )}
+    </div>
+  )
+}
+
+function DualChoiceBoard({
+  options,
+  onPick,
+  scrambled,
+  scrambleTick,
+  seed,
+  correctOption,
+  cover,
+  books,
+}: {
+  options: string[]
+  onPick: (option: string, choiceIndex: number) => void
+  scrambled: boolean
+  scrambleTick: number
+  seed: number
+  correctOption: string | null
+  cover?: boolean
+  books?: Book[]
+}) {
+  const [queue, setQueue] = useState(() => seededOrder(options.length, seed || 1))
+  useEffect(() => {
+    setQueue(seededOrder(options.length, seed || 1))
+  }, [options.join('|'), seed])
+
+  const visible = queue.slice(0, 2)
+  const scatter = useMemo(() => {
+    if (!scrambled) return visible.map(() => ({ top: 0, left: 0 }))
+    return visible.map((_, slot) => {
+      const wobble = scrambleTick + slot * 3
+      return {
+        top: 8 + ((wobble * 37) % 55),
+        left: 4 + ((wobble * 53 + slot * 17) % 60),
+      }
+    })
+  }, [scrambled, scrambleTick, visible])
+
+  return (
+    <div className={scrambled ? 'relative mt-4 min-h-64' : 'mt-4 grid gap-2'}>
+      {visible.map((choiceIndex, slot) => {
+        const option = options[choiceIndex]
+        if (!option) return null
+        const style = scrambled
+          ? {
+              position: 'absolute' as const,
+              top: `${scatter[slot]?.top ?? 10}%`,
+              left: `${scatter[slot]?.left ?? 10}%`,
+              width: 'min(70%, 16rem)',
+              transition: 'top 0.65s ease, left 0.65s ease',
+              zIndex: 2 + slot,
+            }
+          : undefined
+        return (
+          <Button
+            key={`${option}-${choiceIndex}-${slot}`}
+            style={style}
+            className="h-auto min-h-14 justify-start gap-3 whitespace-normal bg-white py-3 text-left text-lg text-ink"
+            onClick={() => {
+              onPick(option, choiceIndex)
+              // Keep the correct answer on-screen until the next prompt. Wrong picks slide the next option in.
+              if (correctOption !== null && option === correctOption) return
+              setQueue((current) => current.filter((item) => item !== choiceIndex))
+            }}
+          >
+            {cover && books ? <BookCover title={option} imageUrl={coverForTitle(books, option)} className="h-12 w-9" /> : null}
+            <span className={scrambled ? 'scramble-glitch' : undefined}>{option}</span>
+          </Button>
+        )
+      })}
     </div>
   )
 }

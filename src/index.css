@@ -266,6 +266,11 @@ select {
 
 .scramble [data-slot='button'] {
   animation: scramble-button 0.18s linear infinite;
+  box-shadow: 0 0 0 2px rgb(255 215 106 / 55%);
+}
+
+.scramble .relative {
+  min-height: 18rem;
 }
 
 @keyframes scramble-shake {
