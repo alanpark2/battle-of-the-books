@@ -184,24 +184,32 @@ function Console() {
               <a className="text-sm underline" href={`/play?room=${active.roomCode}`} target="_blank" rel="noreferrer">Open a Chromebook</a>
             </div>
           </div>
-          <div className="rounded-2xl bg-[#f3e6fb] p-4">
+          <div className="flex min-h-52 flex-col rounded-2xl bg-[#f3e6fb] p-4">
             <p className="text-xs uppercase tracking-[0.16em]">Judge’s answer — not on the projector</p>
-            <p className="mt-1 text-lg">{director.crib || 'Reveal a question to see the answer.'}</p>
-            {active.phaseState.question ? (
-              <div className="mt-2 space-y-2 text-sm text-ink/70">
-                {active.phaseState.question.showBook ? (
-                  <p className="flex items-center gap-2 text-ink">
-                    <BookCover
-                      title={active.phaseState.question.bookTitle}
-                      imageUrl={coverForTitle(shelf, active.phaseState.question.bookTitle)}
-                      className="h-10 w-8"
-                    />
-                    <span>{active.phaseState.question.bookTitle}</span>
-                  </p>
-                ) : null}
-                <p>{active.phaseState.question.text}</p>
-              </div>
+            {active.phaseState.question?.showBook ? (
+              <p className="mt-3 flex items-center gap-2 text-sm text-ink/70">
+                <BookCover
+                  title={active.phaseState.question.bookTitle}
+                  imageUrl={coverForTitle(shelf, active.phaseState.question.bookTitle)}
+                  className="h-10 w-8"
+                />
+                <span>{active.phaseState.question.bookTitle}</span>
+              </p>
             ) : null}
+            <div className="mt-auto space-y-4 pt-6">
+              {active.phaseState.question ? (
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">Question</p>
+                  <p className="mt-1 text-2xl font-bold leading-snug sm:text-3xl">{active.phaseState.question.text}</p>
+                </div>
+              ) : null}
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">Answer</p>
+                <p className="mt-1 text-2xl font-bold leading-snug sm:text-3xl">
+                  {director.crib || 'Reveal a question to see the answer.'}
+                </p>
+              </div>
+            </div>
           </div>
           <p className="text-sm text-ink/70">
             {players.length} Chromebook{players.length === 1 ? '' : 's'} joined
@@ -216,7 +224,7 @@ function Console() {
                     ? `Question ${active.phaseState.act1Index + 1} of ${active.phaseState.act1Total} is up`
                     : `Reveal question ${Math.min(active.phaseState.act1Total, active.phaseState.act1Index + 1)} of ${active.phaseState.act1Total}`}
                 </Button>
-                <Button className="h-12" variant="outline" onClick={director.skip}>Skip / next question</Button>
+                <Button className="h-12" variant="outline" onClick={director.skip}>Next question</Button>
                 <Button className="h-12" variant="outline" onClick={() => director.setShotClock(!director.shotClock)}>
                   Shot clock {director.shotClock ? 'on' : 'off'}
                 </Button>
