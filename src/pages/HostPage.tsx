@@ -15,6 +15,7 @@ import { makeRoomCode } from '../lib/pick.ts'
 import { firebaseConfigured, store } from '../lib/store.ts'
 import { useDoc, useQuery } from '../lib/hooks.ts'
 import { MINIGAME_LABEL, QUESTION_GOAL } from '../lib/constants.ts'
+import { rankSubmissionsByArrival } from '../lib/wagerVote.ts'
 import type { Book, DemoBook, Match, Mode, Question, SessionDoc, Team } from '../types.ts'
 
 export function HostPage() {
@@ -341,7 +342,7 @@ function Console() {
                   </Button>
                   <p className="flex flex-wrap items-center gap-2 text-sm text-ink/70">
                     {active.phaseState.wager.questionRevealed ? (
-                      'Players submit their own answers for 25 seconds. Mark each team correct/incorrect using the ordered list. Scores change only after both teams are judged.'
+                      'Players submit their own answers for 25 seconds. The list below is arrival order across both teams — use it to credit the first good answer, then mark each team. Scores change only after both teams are judged.'
                     ) : (
                       <>
                         <BookCover
@@ -370,8 +371,15 @@ function Console() {
                         : null}
                     </p>
                   ) : null}
+                  <WagerArrivalBoard
+                    revealed={active.phaseState.wager.questionRevealed}
+                    teamA={active.teamAName ?? 'Team A'}
+                    teamB={active.teamBName ?? 'Team B'}
+                    submissionsA={active.phaseState.wager.submissionsA ?? []}
+                    submissionsB={active.phaseState.wager.submissionsB ?? []}
+                  />
                   <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
-                    Judge answers · mirrored for a host facing the teams (B left, A right)
+                    Mark each team · mirrored for a host facing the teams (B left, A right)
                   </p>
                   <div className="grid gap-3 md:grid-cols-2">
                     <Judgment
@@ -380,7 +388,6 @@ function Console() {
                       percent={active.phaseState.wager.percentB}
                       votes={Object.keys(active.phaseState.wager.votesB ?? {}).length}
                       percentLocked={active.phaseState.wager.lockedB}
-                      submissions={active.phaseState.wager.submissionsB ?? []}
                       judged={active.phaseState.wager.correctB}
                       revealed={active.phaseState.wager.questionRevealed}
                       onCorrect={() => director.gradeWager('B', true)}
@@ -392,7 +399,6 @@ function Console() {
                       percent={active.phaseState.wager.percentA}
                       votes={Object.keys(active.phaseState.wager.votesA ?? {}).length}
                       percentLocked={active.phaseState.wager.lockedA}
-                      submissions={active.phaseState.wager.submissionsA ?? []}
                       judged={active.phaseState.wager.correctA}
                       revealed={active.phaseState.wager.questionRevealed}
                       onCorrect={() => director.gradeWager('A', true)}
@@ -544,7 +550,7 @@ function ActBriefing({
               ? 'Act 2 · Plot Twist. Same two-choice rapid play. Fill the meter to cast Blizzard, Scramble, or Point Heist on the other team.'
               : 'Act 2 · Spin the wheel, then Start. Relay is a book hunt; Boss/Plot Twist are rapid Chromebook rounds.'
         : wager
-          ? 'Final wager · Teammates vote a percent (majority wins). Reveal freezes those percents and opens the plot question. Judge both teams — scores update only after both are marked.'
+          ? 'Final wager · Teammates vote a percent (majority wins). Reveal freezes those percents and opens the plot question. Answers appear in arrival order across both teams — credit the first good one, then mark each team. Scores update only after both are marked.'
           : 'Act 3 · Three difficult questions with double points. Reveal → award → Next. After the third, tap Final wager.'
 
   return (
@@ -555,13 +561,51 @@ function ActBriefing({
   )
 }
 
+function WagerArrivalBoard({
+  revealed,
+  teamA,
+  teamB,
+  submissionsA,
+  submissionsB,
+}: {
+  revealed: boolean
+  teamA: string
+  teamB: string
+  submissionsA: Array<{ playerId: string; playerName: string; text: string; at: number }>
+  submissionsB: Array<{ playerId: string; playerName: string; text: string; at: number }>
+}) {
+  const ranked = rankSubmissionsByArrival(submissionsA, submissionsB, teamA, teamB)
+  return (
+    <div className="rounded-2xl border border-ink/10 bg-paper p-3">
+      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
+        Answers in arrival order · both teams
+      </p>
+      {!revealed ? (
+        <p className="mt-2 text-lg text-ink/50">Answers open after Reveal</p>
+      ) : ranked.length === 0 ? (
+        <p className="mt-2 text-lg text-ink/50">No answers yet</p>
+      ) : (
+        <ol className="mt-2 space-y-2">
+          {ranked.map((entry) => (
+            <li key={`${entry.side}-${entry.playerId}`} className="rounded-xl bg-white/80 px-3 py-2">
+              <p className="text-xs uppercase tracking-[0.12em] text-ink/45">
+                #{entry.rank} · {entry.team} · {entry.playerName}
+              </p>
+              <p className="text-lg">“{entry.text.trim() || '…'}”</p>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  )
+}
+
 function Judgment({
   label,
   team,
   percent,
   votes,
   percentLocked,
-  submissions,
   judged,
   revealed,
   onCorrect,
@@ -572,7 +616,6 @@ function Judgment({
   percent: number | null
   votes: number
   percentLocked: boolean
-  submissions: Array<{ playerId: string; playerName: string; text: string; at: number }>
   judged: boolean | null
   revealed: boolean
   onCorrect: () => void
@@ -588,20 +631,6 @@ function Judgment({
             ? `Leading vote ${percent ?? 0}% · ${votes} vote${votes === 1 ? '' : 's'}`
             : 'Waiting for percent votes'}
       </p>
-      <ol className="mt-2 space-y-2">
-        {submissions.length === 0 ? (
-          <li className="min-h-10 text-lg text-ink/50">{revealed ? 'No answers yet' : 'Answers open after Reveal'}</li>
-        ) : (
-          submissions.map((entry, index) => (
-            <li key={entry.playerId} className="rounded-xl bg-white/80 px-3 py-2">
-              <p className="text-xs uppercase tracking-[0.12em] text-ink/45">
-                #{index + 1} · {entry.playerName}
-              </p>
-              <p className="text-lg">“{entry.text.trim() || '…'}”</p>
-            </li>
-          ))
-        )}
-      </ol>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button className="h-12" disabled={!revealed || judged !== null} onClick={onCorrect}>{label} Correct</Button>
         <Button className="h-12" variant="outline" disabled={!revealed || judged !== null} onClick={onIncorrect}>{label} Incorrect</Button>

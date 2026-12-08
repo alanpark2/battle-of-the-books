@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { majorityPercent, upsertSubmission } from './wagerVote.ts'
+import { majorityPercent, rankSubmissionsByArrival, upsertSubmission } from './wagerVote.ts'
 
 describe('wagerVote', () => {
   it('picks the majority percent', () => {
@@ -14,5 +14,22 @@ describe('wagerVote', () => {
     expect(updated.map((row) => row.playerId)).toEqual(['1', '2'])
     expect(updated[0].text).toBe('Hedwig!')
     expect(updated[0].at).toBe(100)
+  })
+
+  it('ranks answers by arrival across both teams', () => {
+    const ranked = rankSubmissionsByArrival(
+      [
+        { playerId: 'a1', playerName: 'Ava', text: 'second', at: 200 },
+        { playerId: 'a2', playerName: 'Amir', text: 'third', at: 300 },
+      ],
+      [{ playerId: 'b1', playerName: 'Ben', text: 'first', at: 100 }],
+      'Page Turners',
+      'Cliffhangers',
+    )
+    expect(ranked.map((row) => ({ rank: row.rank, playerName: row.playerName, team: row.team }))).toEqual([
+      { rank: 1, playerName: 'Ben', team: 'Cliffhangers' },
+      { rank: 2, playerName: 'Ava', team: 'Page Turners' },
+      { rank: 3, playerName: 'Amir', team: 'Page Turners' },
+    ])
   })
 })

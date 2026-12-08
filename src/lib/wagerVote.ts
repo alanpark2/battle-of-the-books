@@ -35,3 +35,28 @@ export function upsertSubmission(
     .map((item) => (item.playerId === entry.playerId ? { ...item, text: entry.text, playerName: entry.playerName } : item))
     .sort((a, b) => a.at - b.at || a.playerName.localeCompare(b.playerName))
 }
+
+export type RankedWagerSubmission = WagerSubmission & {
+  team: string
+  side: 'A' | 'B'
+  rank: number
+}
+
+/** Merge both teams' submissions into one arrival-order list for the host. */
+export function rankSubmissionsByArrival(
+  sideA: WagerSubmission[],
+  sideB: WagerSubmission[],
+  teamA: string,
+  teamB: string,
+): RankedWagerSubmission[] {
+  const merged = [
+    ...sideA.map((entry) => ({ ...entry, team: teamA, side: 'A' as const })),
+    ...sideB.map((entry) => ({ ...entry, team: teamB, side: 'B' as const })),
+  ].sort(
+    (a, b) =>
+      a.at - b.at ||
+      a.playerName.localeCompare(b.playerName) ||
+      a.side.localeCompare(b.side),
+  )
+  return merged.map((entry, index) => ({ ...entry, rank: index + 1 }))
+}
