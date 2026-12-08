@@ -209,30 +209,39 @@ function Console() {
             {active.phaseState.act === 1 ? ' Keys: R reveal, A/B award, S arm steal, N next.' : null}
           </p>
           {active.phaseState.act === 1 ? (
-            <div className="flex flex-wrap gap-2">
-              <Button className="h-12" onClick={director.revealAct1} disabled={Boolean(active.phaseState.question) || active.phaseState.act1Index >= active.phaseState.act1Total}>
-                {active.phaseState.question
-                  ? `Question ${active.phaseState.act1Index + 1} of ${active.phaseState.act1Total} is up`
-                  : `Reveal question ${Math.min(active.phaseState.act1Total, active.phaseState.act1Index + 1)} of ${active.phaseState.act1Total}`}
-              </Button>
-              <Button className="h-12" variant="outline" onClick={() => director.setShotClock(!director.shotClock)}>
-                Shot clock {director.shotClock ? 'on' : 'off'}
-              </Button>
-              <div className="flex min-w-[10rem] flex-col gap-1">
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">{active.teamAName || 'Team A'}</p>
-                <Button className="h-12" onClick={() => director.award('A', 1)}>
-                  Correct {director.stealArmed ? '+150' : '+100'}
+            <div className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                <Button className="h-12" onClick={director.revealAct1} disabled={Boolean(active.phaseState.question) || active.phaseState.act1Index >= active.phaseState.act1Total}>
+                  {active.phaseState.question
+                    ? `Question ${active.phaseState.act1Index + 1} of ${active.phaseState.act1Total} is up`
+                    : `Reveal question ${Math.min(active.phaseState.act1Total, active.phaseState.act1Index + 1)} of ${active.phaseState.act1Total}`}
                 </Button>
-              </div>
-              <div className="flex min-w-[10rem] flex-col gap-1">
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">{active.teamBName || 'Team B'}</p>
-                <Button className="h-12" onClick={() => director.award('B', 1)}>
-                  Correct {director.stealArmed ? '+150' : '+100'}
+                <Button className="h-12" variant="outline" onClick={director.skip}>Skip / next question</Button>
+                <Button className="h-12" variant="outline" onClick={() => director.setShotClock(!director.shotClock)}>
+                  Shot clock {director.shotClock ? 'on' : 'off'}
                 </Button>
+                <Button className="h-12 bg-teal text-paper hover:bg-teal/90" onClick={director.startAct2}>Start Act 2</Button>
               </div>
-              <Button className="h-12" variant={director.stealArmed ? 'default' : 'outline'} onClick={director.toggleSteal}>Steal</Button>
-              <Button className="h-12" variant="outline" onClick={director.skip}>Skip / next question</Button>
-              <Button className="h-12 bg-teal text-paper hover:bg-teal/90" onClick={director.startAct2}>Start Act 2</Button>
+              <div>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
+                  Award points · mirrored for a host facing the teams (B left, A right)
+                </p>
+                <div className="grid gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-end">
+                  <AwardPad
+                    name={active.teamBName || 'Team B'}
+                    points={director.stealArmed ? '+150' : '+100'}
+                    onAward={() => director.award('B', 1)}
+                  />
+                  <Button className="h-12" variant={director.stealArmed ? 'default' : 'outline'} onClick={director.toggleSteal}>
+                    Steal
+                  </Button>
+                  <AwardPad
+                    name={active.teamAName || 'Team A'}
+                    points={director.stealArmed ? '+150' : '+100'}
+                    onAward={() => director.award('A', 1)}
+                  />
+                </div>
+              </div>
             </div>
           ) : null}
           {active.phaseState.act === 2 ? (
@@ -258,22 +267,33 @@ function Console() {
             </div>
           ) : null}
           {active.phaseState.act === 3 ? (
-            <div className="flex flex-wrap gap-2">
+            <div className="space-y-4">
               {!active.phaseState.wager ? (
                 <>
-                  <Button className="h-12" onClick={director.revealAct3} disabled={active.phaseState.act3Index >= active.phaseState.act3Total}>
-                    Difficult question ({active.phaseState.act3Index}/{active.phaseState.act3Total})
-                  </Button>
-                  <div className="flex min-w-[10rem] flex-col gap-1">
-                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">{active.teamAName || 'Team A'}</p>
-                    <Button className="h-12" onClick={() => director.award('A', 3)}>Correct +200</Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button className="h-12" onClick={director.revealAct3} disabled={active.phaseState.act3Index >= active.phaseState.act3Total}>
+                      Reveal Difficult Question ({active.phaseState.act3Index}/{active.phaseState.act3Total})
+                    </Button>
+                    <Button className="h-12" variant="outline" onClick={director.skip}>Next</Button>
+                    <Button className="h-12 bg-teal text-paper hover:bg-teal/90" onClick={director.beginWager}>Final wager</Button>
                   </div>
-                  <div className="flex min-w-[10rem] flex-col gap-1">
-                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">{active.teamBName || 'Team B'}</p>
-                    <Button className="h-12" onClick={() => director.award('B', 3)}>Correct +200</Button>
+                  <div>
+                    <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
+                      Award points · mirrored for a host facing the teams (B left, A right)
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <AwardPad
+                        name={active.teamBName || 'Team B'}
+                        points="+200"
+                        onAward={() => director.award('B', 3)}
+                      />
+                      <AwardPad
+                        name={active.teamAName || 'Team A'}
+                        points="+200"
+                        onAward={() => director.award('A', 3)}
+                      />
+                    </div>
                   </div>
-                  <Button className="h-12" variant="outline" onClick={director.skip}>Next</Button>
-                  <Button className="h-12 bg-teal text-paper hover:bg-teal/90" onClick={director.beginWager}>Final wager</Button>
                 </>
               ) : (
                 <div className="w-full space-y-3">
@@ -292,20 +312,10 @@ function Console() {
                       </>
                     )}
                   </p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
+                    Judge answers · mirrored for a host facing the teams (B left, A right)
+                  </p>
                   <div className="grid gap-3 md:grid-cols-2">
-                    <Judgment
-                      label="Team A"
-                      team={active.teamAName ?? 'Team A'}
-                      percent={active.phaseState.wager.percentA}
-                      percentLocked={active.phaseState.wager.lockedA}
-                      text={active.phaseState.wager.answerTextA}
-                      by={active.phaseState.wager.answerByA}
-                      locked={active.phaseState.wager.answerLockedA}
-                      judged={active.phaseState.wager.correctA}
-                      revealed={active.phaseState.wager.questionRevealed}
-                      onCorrect={() => director.gradeWager('A', true)}
-                      onIncorrect={() => director.gradeWager('A', false)}
-                    />
                     <Judgment
                       label="Team B"
                       team={active.teamBName ?? 'Team B'}
@@ -319,16 +329,37 @@ function Console() {
                       onCorrect={() => director.gradeWager('B', true)}
                       onIncorrect={() => director.gradeWager('B', false)}
                     />
+                    <Judgment
+                      label="Team A"
+                      team={active.teamAName ?? 'Team A'}
+                      percent={active.phaseState.wager.percentA}
+                      percentLocked={active.phaseState.wager.lockedA}
+                      text={active.phaseState.wager.answerTextA}
+                      by={active.phaseState.wager.answerByA}
+                      locked={active.phaseState.wager.answerLockedA}
+                      judged={active.phaseState.wager.correctA}
+                      revealed={active.phaseState.wager.questionRevealed}
+                      onCorrect={() => director.gradeWager('A', true)}
+                      onIncorrect={() => director.gradeWager('A', false)}
+                    />
                   </div>
                 </div>
               )}
             </div>
           ) : null}
-          <div className="flex flex-wrap gap-2 border-t border-ink/10 pt-3">
-            <Button variant="outline" onClick={() => director.bonus('A')}>Bonus point A</Button>
-            <Button variant="outline" onClick={() => director.bonus('B')}>Bonus point B</Button>
-            <Button className="bg-coral text-paper hover:bg-coral/90" disabled={director.busy} onClick={() => void director.endMatch()}>End match and advance bracket</Button>
-            <Button variant="ghost" disabled={director.busy} onClick={() => void director.cancelMatch()}>Cancel room</Button>
+          <div className="space-y-3 border-t border-ink/10 pt-3">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button variant="outline" onClick={() => director.bonus('B')}>
+                Bonus point · {active.teamBName || 'Team B'}
+              </Button>
+              <Button variant="outline" onClick={() => director.bonus('A')}>
+                Bonus point · {active.teamAName || 'Team A'}
+              </Button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button className="bg-coral text-paper hover:bg-coral/90" disabled={director.busy} onClick={() => void director.endMatch()}>End match and advance bracket</Button>
+              <Button variant="ghost" disabled={director.busy} onClick={() => void director.cancelMatch()}>Cancel room</Button>
+            </div>
           </div>
         </section>
       ) : (
@@ -413,6 +444,25 @@ function Console() {
           </TabsContent>
         </Tabs>
       )}
+    </div>
+  )
+}
+
+function AwardPad({
+  name,
+  points,
+  onAward,
+}: {
+  name: string
+  points: string
+  onAward: () => void
+}) {
+  return (
+    <div className="flex min-w-[10rem] flex-col gap-1">
+      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">{name}</p>
+      <Button className="h-12 w-full" onClick={onAward}>
+        Correct {points}
+      </Button>
     </div>
   )
 }
