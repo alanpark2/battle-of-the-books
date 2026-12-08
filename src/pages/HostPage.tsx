@@ -173,7 +173,6 @@ function Console() {
 
       {active ? (
         <section className="space-y-4 rounded-3xl border border-ink/10 bg-white p-4">
-          <ActBriefing act={active.phaseState.act} wager={Boolean(active.phaseState.wager)} minigame={active.phaseState.minigame} />
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="text-xs uppercase tracking-[0.16em] text-ink/50">{active.label} · Act {active.phaseState.act}</p>
@@ -186,6 +185,11 @@ function Console() {
               <a className="text-sm underline" href={`/play?room=${active.roomCode}`} target="_blank" rel="noreferrer">Open a Chromebook</a>
             </div>
           </div>
+          <ActBriefing
+            act={active.phaseState.act}
+            wager={Boolean(active.phaseState.wager)}
+            minigame={active.phaseState.minigame ?? active.phaseState.wheelResult}
+          />
           <div className="flex min-h-52 flex-col rounded-2xl bg-[#f3e6fb] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs uppercase tracking-[0.16em]">Judge’s answer — not on the projector</p>
@@ -529,6 +533,70 @@ function AwardPad({
   )
 }
 
+function actBriefing(act: 1 | 2 | 3, wager: boolean, minigame: string | null) {
+  if (act === 1) {
+    return {
+      title: 'Act 1 · Buzzer round',
+      device: 'Physical buzzer (not Chromebooks)',
+      answer: 'Teams buzz in and say the answer out loud. You award Correct / Steal.',
+      teamwork: 'Team effort — anyone on the team may buzz; the team shares the answer.',
+      host: 'Reveal → listen for the buzz → award Correct (or Steal) → Next. Shot clock optional.',
+    }
+  }
+  if (act === 2) {
+    if (minigame === 'relay') {
+      return {
+        title: 'Act 2 · Book Relay',
+        device: 'Chromebooks — tap book covers',
+        answer: 'Players tap titles on their screens. No typing. No buzzer.',
+        teamwork: 'Team race — first teammate to tap the real book title scores for the whole team (+150).',
+        host: 'Spin → Start. Next prompt auto-deals after a lock; use Next relay question anytime. Continue to Act 3 when the timer ends.',
+      }
+    }
+    if (minigame === 'boss') {
+      return {
+        title: 'Act 2 · Boss Rush',
+        device: 'Chromebooks — tap answer buttons',
+        answer: 'Two choices at a time; a miss slides in the next choice. No typing. No buzzer.',
+        teamwork: 'Everyone plays on their own Chromebook. Correct taps deal damage (100 ÷ team size) for their team.',
+        host: 'Spin → Start. Watch damage on screen. You do not award points by hand. Continue to Act 3 when ready.',
+      }
+    }
+    if (minigame === 'sabotage') {
+      return {
+        title: 'Act 2 · Plot Twist',
+        device: 'Chromebooks — tap answer buttons',
+        answer: 'Two choices at a time; a miss slides in the next choice. No typing. No buzzer.',
+        teamwork: 'Everyone plays on their own Chromebook. Fill the team power meter, then cast Blizzard / Scramble / Heist on the other team.',
+        host: 'Spin → Start. Chromebooks grade themselves. Continue to Act 3 when ready.',
+      }
+    }
+    return {
+      title: 'Act 2 · Wheel minigame',
+      device: 'Chromebooks (after you Start)',
+      answer: 'Depends on the spin: Book Relay taps titles; Boss / Plot Twist tap short answers. No buzzer.',
+      teamwork: 'Relay is a team race. Boss and Plot Twist are every player on their own Chromebook for the team score.',
+      host: 'Spin the wheel, read the result to the room, then Start. Continue to Act 3 when the round is over.',
+    }
+  }
+  if (wager) {
+    return {
+      title: 'Final wager',
+      device: 'Chromebooks — vote a percent, then type an answer',
+      answer: 'Each player votes a wager %, then types their own answer. No buzzer.',
+      teamwork: 'Percent uses the team majority. Answers are individual — the arrival-order list shows who answered first across both teams.',
+      host: 'Wait for votes → Reveal the plot question → read the ordered answers → mark each team Correct/Incorrect. Scores update only after both teams are judged.',
+    }
+  }
+  return {
+    title: 'Act 3 · Difficult questions',
+    device: 'Physical buzzer (not Chromebooks)',
+    answer: 'Teams buzz in and say the answer out loud. You award Correct (+200).',
+    teamwork: 'Team effort — anyone may buzz; the team shares the answer.',
+    host: 'Reveal → award → Next. After all three questions, tap Final wager.',
+  }
+}
+
 function ActBriefing({
   act,
   wager,
@@ -538,25 +606,29 @@ function ActBriefing({
   wager: boolean
   minigame: string | null
 }) {
-  const copy =
-    act === 1
-      ? 'Act 1 · Buzz in. Reveal a question, award Correct (or Steal), then Next. Shot clock is optional.'
-      : act === 2
-        ? minigame === 'relay'
-          ? 'Act 2 · Book Relay. Spin → Start. First team to tap the real book title scores +150. Next prompt auto-deals while time remains; use Next relay question anytime.'
-          : minigame === 'boss'
-            ? 'Act 2 · Boss Rush. Chromebooks show two answers at a time; a miss slides in the next choice. Correct hits deal damage (100 ÷ team size).'
-            : minigame === 'sabotage'
-              ? 'Act 2 · Plot Twist. Same two-choice rapid play. Fill the meter to cast Blizzard, Scramble, or Point Heist on the other team.'
-              : 'Act 2 · Spin the wheel, then Start. Relay is a book hunt; Boss/Plot Twist are rapid Chromebook rounds.'
-        : wager
-          ? 'Final wager · Teammates vote a percent (majority wins). Reveal freezes those percents and opens the plot question. Answers appear in arrival order across both teams — credit the first good one, then mark each team. Scores update only after both are marked.'
-          : 'Act 3 · Three difficult questions with double points. Reveal → award → Next. After the third, tap Final wager.'
-
+  const brief = actBriefing(act, wager, minigame)
   return (
-    <div className="rounded-2xl border border-teal/30 bg-teal/10 px-4 py-3 text-sm text-ink">
-      <p className="font-semibold text-teal">Host instructions</p>
-      <p className="mt-1 leading-relaxed">{copy}</p>
+    <div className="rounded-2xl border border-teal/40 bg-teal/10 px-4 py-3 text-ink">
+      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal">Read to the room · host instructions</p>
+      <p className="mt-1 font-display text-2xl leading-tight">{brief.title}</p>
+      <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+        <div className="rounded-xl bg-white/70 px-3 py-2">
+          <dt className="text-xs font-semibold uppercase tracking-[0.12em] text-ink/50">Device</dt>
+          <dd className="mt-1 font-medium leading-snug">{brief.device}</dd>
+        </div>
+        <div className="rounded-xl bg-white/70 px-3 py-2">
+          <dt className="text-xs font-semibold uppercase tracking-[0.12em] text-ink/50">How they answer</dt>
+          <dd className="mt-1 font-medium leading-snug">{brief.answer}</dd>
+        </div>
+        <div className="rounded-xl bg-white/70 px-3 py-2 sm:col-span-2">
+          <dt className="text-xs font-semibold uppercase tracking-[0.12em] text-ink/50">Solo or team</dt>
+          <dd className="mt-1 font-medium leading-snug">{brief.teamwork}</dd>
+        </div>
+        <div className="rounded-xl bg-white/70 px-3 py-2 sm:col-span-2">
+          <dt className="text-xs font-semibold uppercase tracking-[0.12em] text-ink/50">Your steps</dt>
+          <dd className="mt-1 font-medium leading-snug">{brief.host}</dd>
+        </div>
+      </dl>
     </div>
   )
 }
