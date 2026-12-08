@@ -5,6 +5,7 @@ import { prepareCover } from './coverFile.ts'
 import type { ParsedDemoQuestion } from './demoQuestionImport.ts'
 import { retitlePhaseState, retitleSecret } from './bookTitleSync.ts'
 import { firebaseApp, store } from './store.ts'
+import type { ParsedTriviaSheetRow } from './triviaSheet.ts'
 import type { Book, DemoBook, Match, Mode, Question, Teacher } from '../types.ts'
 
 export type { AdultRosterEntry }
@@ -217,42 +218,70 @@ export async function assignDemoQuestions(questionIds: string[], bookId: string)
   }
 }
 
-/** Owner bulk import for the demo question bank (bypasses the Chromebook 30-question cap). */
+/** Owner bulk import for the demo question bank (bypasses the Chromebook submit cap). */
 export async function importDemoQuestions(bookId: string, rows: ParsedDemoQuestion[]) {
   if (!rows.length) return 0
-  const now = Date.now()
   let bookTitle = 'General Trivia'
   if (bookId !== 'general-trivia') {
     const book = await store.getDoc<DemoBook>('demoBooks', bookId)
     if (!book) throw new Error('Add that book to the demo shelf before importing questions.')
     bookTitle = book.title
   }
-  if (store.kind === 'firebase') {
-    const payload = await postAdmin({
-      action: 'importDemoQuestions',
+  return importTriviaSheetRows(
+    'demo',
+    rows.map((row) => ({
+      ...row,
       bookId,
       bookTitle,
-      authorName: 'Demo bank',
+    })),
+  )
+}
+
+/** Owner spreadsheet import for demo or live trivia (additive; never overwrites). */
+export async function importTriviaSheetRows(mode: Mode, rows: ParsedTriviaSheetRow[]) {
+  if (!rows.length) return 0
+  const now = Date.now()
+  const authorName = mode === 'live' ? 'Live bank' : 'Demo bank'
+  if (store.kind === 'firebase') {
+    const payload = await postAdmin({
+      action: 'importTriviaSheet',
+      mode,
+      authorName,
       questions: rows,
     })
     return typeof payload.created === 'number' ? payload.created : rows.length
   }
+  const liveDelta = new Map<string, number>()
   for (const row of rows) {
+    if (mode === 'demo' && row.bookId !== 'general-trivia') {
+      const book = await store.getDoc<DemoBook>('demoBooks', row.bookId)
+      if (!book) throw new Error('Add that book to the demo shelf before importing questions.')
+    }
+    if (mode === 'live') {
+      const book = await store.getDoc<Book>('books', row.bookId)
+      if (!book) throw new Error('That live book is not on the shelf.')
+      liveDelta.set(row.bookId, (liveDelta.get(row.bookId) || 0) + 1)
+    }
     const id = crypto.randomUUID()
     await store.save('questions', {
       id,
-      bookId,
-      bookTitle,
-      authorUid: 'demo-bank',
-      authorName: 'Demo bank',
+      bookId: row.bookId,
+      bookTitle: row.bookTitle,
+      authorUid: mode === 'live' ? 'live-bank' : 'demo-bank',
+      authorName,
       question: row.question,
       answer: row.answer,
       difficulty: row.difficulty,
-      mode: 'demo',
+      mode,
       usedInTournament: false,
       createdAt: now,
       updatedAt: now,
     })
+  }
+  for (const [bookId, delta] of liveDelta.entries()) {
+    const book = await store.getDoc<Book>('books', bookId)
+    if (!book) continue
+    await store.patch('books', bookId, { questionCount: Math.max(0, (book.questionCount || 0) + delta) })
   }
   return rows.length
 }

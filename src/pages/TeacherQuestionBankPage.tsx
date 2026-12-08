@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -11,9 +11,19 @@ import { TeacherGate } from '../components/TeacherGate.tsx'
 import { useAuth } from '../lib/auth.tsx'
 import { parseDemoQuestionBank } from '../lib/demoQuestionImport.ts'
 import { useQuery } from '../lib/hooks.ts'
-import { assignDemoQuestions, canOpenProgramSettings, importDemoQuestions } from '../lib/programSettings.ts'
+import {
+  assignDemoQuestions,
+  canOpenProgramSettings,
+  importDemoQuestions,
+  importTriviaSheetRows,
+} from '../lib/programSettings.ts'
 import { firebaseConfigured, store } from '../lib/store.ts'
-import type { Book, DemoBook, Question } from '../types.ts'
+import {
+  downloadTriviaSheetTemplate,
+  parseTriviaSheetCsv,
+  type TriviaSheetBook,
+} from '../lib/triviaSheet.ts'
+import type { Book, DemoBook, Mode, Question } from '../types.ts'
 
 export function TeacherQuestionBankPage() {
   return (
@@ -37,6 +47,7 @@ function Bank() {
   const [importText, setImportText] = useState('')
   const [importBookId, setImportBookId] = useState('general-trivia')
   const [importing, setImporting] = useState(false)
+  const [uploadingMode, setUploadingMode] = useState<Mode | null>(null)
 
   const orderedBooks = useMemo(
     () => books.data.slice().sort((a, b) => a.orderIndex - b.orderIndex),
@@ -163,6 +174,25 @@ function Bank() {
     }
   }
 
+  async function uploadSheet(mode: Mode, file: File, shelf: TriviaSheetBook[]) {
+    setUploadingMode(mode)
+    setError(null)
+    setMessage(null)
+    try {
+      const text = await file.text()
+      const parsed = parseTriviaSheetCsv(text, mode, shelf)
+      if (parsed.error) throw new Error(parsed.error)
+      const created = await importTriviaSheetRows(mode, parsed.rows)
+      setMessage(
+        `Added ${created} ${mode} question${created === 1 ? '' : 's'} from “${file.name}”. Existing questions were left alone.`,
+      )
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'That spreadsheet could not be imported.')
+    } finally {
+      setUploadingMode(null)
+    }
+  }
+
   async function assignOne(question: Question, bookId: string) {
     if (question.bookId === bookId) return
     setError(null)
@@ -218,12 +248,19 @@ function Bank() {
         </TabsList>
 
         <TabsContent value="demo" className="space-y-8">
+          <TriviaSheetPanel
+            mode="demo"
+            books={demoBooks}
+            uploading={uploadingMode === 'demo'}
+            onDownload={() => downloadTriviaSheetTemplate('demo', demoBooks)}
+            onUpload={(file) => void uploadSheet('demo', file, demoBooks)}
+          />
+
           <section className="space-y-3 rounded-2xl border border-ink/10 bg-white p-4">
             <div>
-              <h2 className="font-display text-3xl leading-tight">Paste a demo trivia bank</h2>
+              <h2 className="font-display text-2xl leading-tight">Or paste a quick demo list</h2>
               <p className="mt-1 text-sm text-ink/70">
-                Chromebooks on Test Trivia are capped at 30 questions each. Paste a larger bank here—one
-                {' '}<code className="text-xs">question | answer</code> per line, or question and answer on two lines with a blank line between pairs.
+                For a short list, paste <code className="text-xs">question | answer</code> lines here.
                 Optional difficulty: <code className="text-xs">easy | question | answer</code>.
               </p>
             </div>
@@ -248,13 +285,13 @@ function Bank() {
                   id="import-bank"
                   value={importText}
                   onChange={(event) => setImportText(event.target.value)}
-                  rows={8}
+                  rows={6}
                   placeholder={'What house is Harry sorted into? | Gryffindor\nWho is Harry\'s owl? | Hedwig | easy'}
                 />
               </div>
             </div>
             <Button className="h-11" disabled={!importText.trim() || importing} onClick={() => void importBank()}>
-              {importing ? 'Importing…' : 'Add to demo bank'}
+              {importing ? 'Importing…' : 'Add pasted demo questions'}
             </Button>
           </section>
 
@@ -350,11 +387,19 @@ function Bank() {
           })}
 
           {!questions.loading && demoQuestions.length === 0 ? (
-            <p className="text-sm text-ink/70">No demo questions yet. Paste a bank above, use Test Trivia, or seed from the host console.</p>
+            <p className="text-sm text-ink/70">No demo questions yet. Upload a spreadsheet above, paste a short list, use Test Trivia, or seed from the host console.</p>
           ) : null}
         </TabsContent>
 
         <TabsContent value="live" className="space-y-8">
+          <TriviaSheetPanel
+            mode="live"
+            books={orderedBooks}
+            uploading={uploadingMode === 'live'}
+            onDownload={() => downloadTriviaSheetTemplate('live', orderedBooks)}
+            onUpload={(file) => void uploadSheet('live', file, orderedBooks)}
+          />
+
           {orderedBooks.map((book) => {
             const rows = liveByBook.get(book.id) ?? []
             return (
@@ -574,6 +619,69 @@ function DemoQuestionGroup({
           ))}
         </ul>
       )}
+    </section>
+  )
+}
+
+function TriviaSheetPanel({
+  mode,
+  books,
+  uploading,
+  onDownload,
+  onUpload,
+}: {
+  mode: Mode
+  books: TriviaSheetBook[]
+  uploading: boolean
+  onDownload: () => void
+  onUpload: (file: File) => void
+}) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const isDemo = mode === 'demo'
+  return (
+    <section className="space-y-3 rounded-2xl border border-ink/10 bg-white p-4">
+      <div>
+        <h2 className="font-display text-3xl leading-tight">
+          {isDemo ? 'Upload a demo trivia spreadsheet' : 'Upload live tournament trivia'}
+        </h2>
+        <p className="mt-1 text-sm text-ink/70">
+          Download the CSV template, open it in Google Sheets (File → Import → Upload), fill in
+          {' '}<code className="text-xs">question</code>, <code className="text-xs">answer</code>,
+          {' '}<code className="text-xs">difficulty</code> (easy / regular / difficult), and
+          {' '}<code className="text-xs">book</code>
+          {isDemo
+            ? ' (a demo shelf title, or General Trivia).'
+            : ' (exact title from the live 22-book shelf).'}
+          {' '}Export as CSV and upload here. New rows are added only — nothing already in the bank is overwritten.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" className="h-11" onClick={onDownload}>
+          Download Google Sheets template
+        </Button>
+        <Button
+          type="button"
+          className="h-11"
+          disabled={uploading || (!isDemo && books.length === 0)}
+          onClick={() => inputRef.current?.click()}
+        >
+          {uploading ? 'Uploading…' : isDemo ? 'Upload demo CSV' : 'Upload live CSV'}
+        </Button>
+        <input
+          ref={inputRef}
+          type="file"
+          accept=".csv,text/csv"
+          className="sr-only"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (file) onUpload(file)
+          }}
+        />
+      </div>
+      {!isDemo && books.length === 0 ? (
+        <p className="text-sm text-ink/70">The live shelf is still loading, so live uploads are paused.</p>
+      ) : null}
     </section>
   )
 }

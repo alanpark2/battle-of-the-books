@@ -215,36 +215,73 @@ async function importDemoQuestions(body, owner) {
   if (rows.length > 200) return json(400, { error: 'Import up to 200 questions at a time.' })
   if (bookId !== 'general-trivia' && !BOOK_ID.test(bookId)) return json(400, { error: 'That demo book is not on the shelf.' })
   if (bookTitle.length > 120) return json(400, { error: 'That demo book needs a title.' })
+  return importTriviaSheet({
+    mode: 'demo',
+    authorName,
+    questions: rows.map((row) => ({
+      ...row,
+      bookId: row?.bookId || bookId,
+      bookTitle: row?.bookTitle || bookTitle,
+    })),
+  }, owner)
+}
+
+async function importTriviaSheet(body, owner) {
+  const mode = body.mode === 'live' ? 'live' : 'demo'
+  const authorName = String(body.authorName || '').trim().slice(0, 80)
+    || (mode === 'live' ? 'Live bank' : 'Demo bank')
+  const rows = Array.isArray(body.questions) ? body.questions : []
+  if (!rows.length) return json(400, { error: 'Upload at least one question and answer.' })
+  if (rows.length > 200) return json(400, { error: 'Import up to 200 questions at a time.' })
   const db = getDb()
-  if (bookId !== 'general-trivia') {
-    const bookSnap = await db.collection('demoBooks').doc(bookId).get()
-    if (!bookSnap.exists) return json(404, { error: 'Add that book to the demo shelf before importing questions.' })
-  }
+  const shelfSnap = await db.collection(mode === 'demo' ? 'demoBooks' : 'books').get()
+  const shelfIds = new Set(shelfSnap.docs.map((item) => item.id))
   const now = Date.now()
   let batch = db.batch()
   let count = 0
   let created = 0
+  const liveCountDelta = new Map()
+
   for (const row of rows) {
     const question = String(row?.question || '').trim()
     const answer = String(row?.answer || '').trim()
     const difficulty = String(row?.difficulty || 'regular')
+    const bookId = String(row?.bookId || '').trim()
+    const bookTitle = String(row?.bookTitle || '').trim()
     if (!question || question.length > 800 || !answer || answer.length > 400) {
       return json(400, { error: 'Keep each question and answer within the length limit.' })
     }
     if (!['easy', 'regular', 'difficult'].includes(difficulty)) {
       return json(400, { error: 'Difficulty must be easy, regular, or difficult.' })
     }
+    if (!bookTitle || bookTitle.length > 120) {
+      return json(400, { error: 'Each row needs a book title.' })
+    }
+    if (mode === 'demo') {
+      if (bookId !== 'general-trivia' && !BOOK_ID.test(bookId)) {
+        return json(400, { error: 'That demo book is not on the shelf.' })
+      }
+      if (bookId !== 'general-trivia' && !shelfIds.has(bookId)) {
+        return json(404, { error: 'Add that book to the demo shelf before importing questions.' })
+      }
+    } else {
+      if (!BOOK_ID.test(bookId) || !shelfIds.has(bookId)) {
+        return json(404, { error: 'That live book is not on the shelf.' })
+      }
+      liveCountDelta.set(bookId, (liveCountDelta.get(bookId) || 0) + 1)
+    }
+
     const ref = db.collection('questions').doc()
     batch.set(ref, {
       id: ref.id,
-      bookId,
-      bookTitle: bookId === 'general-trivia' ? 'General Trivia' : bookTitle,
+      bookId: mode === 'demo' && bookId === 'general-trivia' ? 'general-trivia' : bookId,
+      bookTitle: mode === 'demo' && bookId === 'general-trivia' ? 'General Trivia' : bookTitle,
       authorUid: owner.uid,
       authorName,
       question,
       answer,
       difficulty,
-      mode: 'demo',
+      mode,
       usedInTournament: false,
       createdAt: now,
       updatedAt: now,
@@ -258,6 +295,26 @@ async function importDemoQuestions(body, owner) {
     }
   }
   if (count) await batch.commit()
+
+  if (mode === 'live' && liveCountDelta.size) {
+    let recountBatch = db.batch()
+    let recountCount = 0
+    for (const [bookId, delta] of liveCountDelta.entries()) {
+      const bookRef = db.collection('books').doc(bookId)
+      const snap = await bookRef.get()
+      if (!snap.exists) continue
+      const next = Math.max(0, Number(snap.get('questionCount') || 0) + delta)
+      recountBatch.update(bookRef, { questionCount: next })
+      recountCount += 1
+      if (recountCount === 400) {
+        await recountBatch.commit()
+        recountBatch = db.batch()
+        recountCount = 0
+      }
+    }
+    if (recountCount) await recountBatch.commit()
+  }
+
   return json(200, { ok: true, created })
 }
 
@@ -373,6 +430,7 @@ export async function handler(event) {
     if (body.action === 'removeDemoBook') return await removeDemoBook(body)
     if (body.action === 'assignDemoQuestions') return await assignDemoQuestions(body)
     if (body.action === 'importDemoQuestions') return await importDemoQuestions(body, owner.decoded)
+    if (body.action === 'importTriviaSheet') return await importTriviaSheet(body, owner.decoded)
     if (body.action === 'migrateDemoShelf') return await migrateDemoShelf()
     if (body.action === 'bookFacts') return await setBookFacts(body)
     if (body.action === 'bookImage') return await setBookImage(body)
