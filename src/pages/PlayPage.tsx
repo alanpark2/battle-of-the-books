@@ -89,8 +89,20 @@ export function PlayPage() {
             <p className="text-lg">{match.data.teamAName} vs {match.data.teamBName}</p>
             <Input value={name} onChange={(event) => setName(event.target.value)} className="h-12 bg-white text-ink" placeholder="Your name" aria-label="Your name" />
             <div className="grid gap-2 sm:grid-cols-2">
-              <Button className="h-14 bg-white text-ink" onClick={() => void join(match.data!.teamAId || '')} disabled={!match.data.teamAId}>{match.data.teamAName}</Button>
-              <Button className="h-14 bg-white text-ink" onClick={() => void join(match.data!.teamBId || '')} disabled={!match.data.teamBId}>{match.data.teamBName}</Button>
+              <Button
+                className="h-14 whitespace-normal bg-gold px-3 text-base font-semibold text-ink hover:bg-gold-2"
+                onClick={() => void join(match.data!.teamAId || '')}
+                disabled={!match.data.teamAId}
+              >
+                {match.data.teamAName || 'Team A'}
+              </Button>
+              <Button
+                className="h-14 whitespace-normal bg-gold px-3 text-base font-semibold text-ink hover:bg-gold-2"
+                onClick={() => void join(match.data!.teamBId || '')}
+                disabled={!match.data.teamBId}
+              >
+                {match.data.teamBName || 'Team B'}
+              </Button>
             </div>
             {error ? <p className="text-sm text-coral">{error}</p> : null}
           </div>
