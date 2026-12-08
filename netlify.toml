@@ -2,6 +2,11 @@
   command = "npm run build"
   publish = "dist"
 
+# Firebase web config is intentionally public in the Vite client bundle.
+# Netlify secrets scanning would otherwise fail the deploy when VITE_* values are inlined.
+[build.environment]
+  SECRETS_SCAN_OMIT_KEYS = "VITE_FIREBASE_API_KEY,VITE_FIREBASE_AUTH_DOMAIN,VITE_FIREBASE_PROJECT_ID,VITE_FIREBASE_STORAGE_BUCKET,VITE_FIREBASE_MESSAGING_SENDER_ID,VITE_FIREBASE_APP_ID"
+
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
