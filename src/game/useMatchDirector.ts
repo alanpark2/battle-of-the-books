@@ -3,7 +3,7 @@ import { applyMatchResult, standingsFromTeams } from '../lib/bracket.ts'
 import { adoptBookLabels } from '../lib/bookTitleSync.ts'
 import { pickBossVillain } from '../lib/bosses.ts'
 import { BOOK_TITLES } from '../lib/books.ts'
-import { ACT2_MS, POINTS, SABOTAGE_MS, SHOT_CLOCK_MS, WAGER_ANSWER_MS } from '../lib/constants.ts'
+import { ACT2_MS, POINTS, SABOTAGE_MS, SCRAMBLE_MS, SHOT_CLOCK_MS, WAGER_ANSWER_MS } from '../lib/constants.ts'
 import { pickSpread, rapidQuestions, relayAssignments, toPool } from '../lib/pick.ts'
 import { loadSecrets, saveSecrets, type HostSecrets, type PendingHostQuestion } from '../lib/secrets.ts'
 import { emptyPhase } from '../lib/phase.ts'
@@ -416,7 +416,7 @@ export function useMatchDirector(
         sabotage.active = {
           againstTeamId: against,
           type,
-          endsAt: Date.now() + SABOTAGE_MS,
+          endsAt: Date.now() + (type === 'scramble' ? SCRAMBLE_MS : SABOTAGE_MS),
           byName: answer.playerName,
         }
         if (type === 'heist') {

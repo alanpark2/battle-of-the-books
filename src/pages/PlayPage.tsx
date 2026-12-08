@@ -123,6 +123,7 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
   const [sentKey, setSentKey] = useState<string | null>(null)
   const [wager, setWager] = useState(10)
   const [cleared, setCleared] = useState(0)
+  const [scrambleTick, setScrambleTick] = useState(0)
   const remaining = useCountdown(phase.minigameEndsAt)
   const id = playerId
   const books = useQuery<Book>('books', [])
@@ -135,16 +136,26 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
   const now = Date.now()
   const againstMe = Boolean(activeSabotage && activeSabotage.againstTeamId === teamId && activeSabotage.endsAt > now)
   const frosted = Boolean(againstMe && activeSabotage?.type === 'blizzard' && cleared !== activeSabotage.endsAt)
+  const scrambled = Boolean(againstMe && activeSabotage?.type === 'scramble')
   const order = useMemo(() => {
     if (!question) return []
-    if (!(againstMe && activeSabotage?.type === 'scramble')) return question.choices.map((_, choice) => choice)
-    return seededOrder(question.choices.length, activeSabotage.endsAt + index)
-  }, [question, againstMe, activeSabotage, index])
+    if (!scrambled || !activeSabotage) return question.choices.map((_, choice) => choice)
+    return seededOrder(question.choices.length, activeSabotage.endsAt + index + scrambleTick * 97)
+  }, [question, scrambled, activeSabotage, index, scrambleTick])
 
   useEffect(() => {
     setIndex(0)
     setSent(null)
   }, [phase.minigame, phase.minigameEndsAt])
+
+  useEffect(() => {
+    if (!scrambled) {
+      setScrambleTick(0)
+      return
+    }
+    const timer = window.setInterval(() => setScrambleTick((value) => value + 1), 650)
+    return () => window.clearInterval(timer)
+  }, [scrambled, activeSabotage?.endsAt])
 
   async function send(partial: Omit<AnswerDoc, 'id' | 'playerId' | 'playerName' | 'teamId' | 'at'>) {
     const answer: AnswerDoc = {
@@ -182,15 +193,19 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
         <Waiting title="Wheel’s spinning" copy="Watch the projector. Your buttons unlock when the minigame starts." />
       ) : null}
       {phase.act === 2 && phase.minigame === 'relay' && phase.relay ? (
-        <div className={againstMe && activeSabotage?.type === 'scramble' ? 'scramble' : ''}>
+        <div className={scrambled ? 'scramble' : ''}>
+          {scrambled ? <p className="scramble-banner">Scramble! Answers keep jumping</p> : null}
           <p className="text-sm uppercase tracking-[0.16em] text-gold">Book Relay {remaining ? `· ${Math.ceil(remaining / 1000)}s` : ''}</p>
-          <h2 className="mt-2 font-display text-3xl">Who has the book?</h2>
+          <h2 className={`mt-2 font-display text-3xl ${scrambled ? 'scramble-glitch' : ''}`}>Who has the book?</h2>
           {assignment ? (
             <div className="mt-4 grid gap-2">
-              {assignment.options.map((option) => (
-                <Button key={option} className="h-auto min-h-14 justify-start gap-3 whitespace-normal bg-white py-3 text-left text-lg text-ink" onClick={() => void send({ kind: 'relay', key: 'relay', choice: option, choiceIndex: null, wagerPercent: null })}>
+              {(scrambled
+                ? seededOrder(assignment.options.length, (activeSabotage?.endsAt ?? 0) + scrambleTick * 91).map((slot) => assignment.options[slot])
+                : assignment.options
+              ).map((option) => (
+                <Button key={`${option}-${scrambleTick}`} className="h-auto min-h-14 justify-start gap-3 whitespace-normal bg-white py-3 text-left text-lg text-ink" onClick={() => void send({ kind: 'relay', key: 'relay', choice: option, choiceIndex: null, wagerPercent: null })}>
                   <BookCover title={option} imageUrl={coverForTitle(shelf, option)} className="h-12 w-9" />
-                  <span>{option}</span>
+                  <span className={scrambled ? 'scramble-glitch' : undefined}>{option}</span>
                 </Button>
               ))}
             </div>
@@ -201,16 +216,17 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
         </div>
       ) : null}
       {phase.act === 2 && question && (phase.minigame === 'boss' || phase.minigame === 'sabotage') ? (
-        <div className={againstMe && activeSabotage?.type === 'scramble' ? 'scramble space-y-3' : 'space-y-3'}>
+        <div className={scrambled ? 'scramble space-y-3' : 'space-y-3'}>
+          {scrambled ? <p className="scramble-banner">Scramble! Buttons reshuffle — stay sharp</p> : null}
           <p className="text-sm uppercase tracking-[0.16em] text-gold">
             {phase.minigame === 'boss' ? 'Boss Rush' : 'Plot Twist'} {remaining ? `· ${Math.ceil(remaining / 1000)}s` : ''}
           </p>
-          <h2 className="font-display text-3xl">{question.text}</h2>
+          <h2 className={`font-display text-3xl ${scrambled ? 'scramble-glitch' : ''}`}>{question.text}</h2>
           <p className="text-sm text-paper/70">A correct answer is worth {Math.max(1, Math.round(100 / teammates))} for a team of {teammates}.</p>
           <div className="grid gap-2">
             {order.map((choice) => (
               <Button
-                key={`${question.key}-${choice}`}
+                key={`${question.key}-${choice}-${scrambleTick}`}
                 className="h-auto min-h-14 whitespace-normal bg-white py-3 text-left text-base text-ink"
                 onClick={() => {
                   void send({
@@ -223,7 +239,7 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
                   setIndex((value) => value + 1)
                 }}
               >
-                {question.choices[choice]}
+                <span className={scrambled ? 'scramble-glitch' : undefined}>{question.choices[choice]}</span>
               </Button>
             ))}
           </div>

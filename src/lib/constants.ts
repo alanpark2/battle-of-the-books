@@ -13,6 +13,8 @@ export const ACT2_MS = {
 
 export const SHOT_CLOCK_MS = 45_000
 export const SABOTAGE_MS = 10_000
+/** Scramble lasts longer so the chaos can land before the meter fills again. */
+export const SCRAMBLE_MS = 14_000
 export const WAGER_MAX = 50
 export const WAGER_ANSWER_MS = 25_000
 export const RAPID_ANSWER_MAX = 65

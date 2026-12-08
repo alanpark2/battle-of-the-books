@@ -165,7 +165,11 @@ function MatchStage({ match, teams, books, remaining }: { match: Match; teams: T
               <Meter label={b} value={phase.sabotage.meterB} />
             </div>
             {phase.sabotage.active && phase.sabotage.active.endsAt > Date.now() ? (
-              <p className="mt-6 text-2xl">{phase.sabotage.active.byName} cast {phase.sabotage.active.type} on the other team.</p>
+              <p className={`mt-6 text-2xl ${phase.sabotage.active.type === 'scramble' ? 'scramble-glitch font-display text-4xl text-gold' : ''}`}>
+                {phase.sabotage.active.byName} cast{' '}
+                {phase.sabotage.active.type === 'scramble' ? 'SCRAMBLE' : phase.sabotage.active.type}{' '}
+                on the other team.
+              </p>
             ) : null}
           </div>
         ) : null}
