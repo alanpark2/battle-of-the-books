@@ -1,6 +1,16 @@
+export interface PendingHostQuestion {
+  id: string
+  question: string
+  answer: string
+  bookTitle: string
+  difficulty: 'easy' | 'regular' | 'difficult'
+}
+
 export interface HostSecrets {
   usedIds: string[]
   crib: string
+  /** Next Act 1/3 question staged for the host only (not on the projector yet). */
+  pending?: PendingHostQuestion | null
   relayAnswer?: string
   bossKeys?: Record<string, number>
   sabotageKeys?: Record<string, number>

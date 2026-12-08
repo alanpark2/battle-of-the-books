@@ -185,28 +185,37 @@ function Console() {
             </div>
           </div>
           <div className="flex min-h-52 flex-col rounded-2xl bg-[#f3e6fb] p-4">
-            <p className="text-xs uppercase tracking-[0.16em]">Judge’s answer — not on the projector</p>
-            {active.phaseState.question?.showBook ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs uppercase tracking-[0.16em]">Judge’s answer — not on the projector</p>
+              {!active.phaseState.question && director.preview?.staged ? (
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-teal">Ready to reveal</p>
+              ) : null}
+            </div>
+            {(active.phaseState.question?.showBook || (!active.phaseState.question && director.preview?.showBook)) ? (
               <p className="mt-3 flex items-center gap-2 text-sm text-ink/70">
                 <BookCover
-                  title={active.phaseState.question.bookTitle}
-                  imageUrl={coverForTitle(shelf, active.phaseState.question.bookTitle)}
+                  title={(active.phaseState.question?.bookTitle || director.preview?.bookTitle) ?? ''}
+                  imageUrl={coverForTitle(shelf, active.phaseState.question?.bookTitle || director.preview?.bookTitle || '')}
                   className="h-10 w-8"
                 />
-                <span>{active.phaseState.question.bookTitle}</span>
+                <span>{active.phaseState.question?.bookTitle || director.preview?.bookTitle}</span>
               </p>
             ) : null}
             <div className="mt-auto space-y-4 pt-6">
-              {active.phaseState.question ? (
+              {(active.phaseState.question?.text || director.preview?.text) ? (
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">Question</p>
-                  <p className="mt-1 text-2xl font-bold leading-snug sm:text-3xl">{active.phaseState.question.text}</p>
+                  <p className="mt-1 text-2xl font-bold leading-snug sm:text-3xl">
+                    {active.phaseState.question?.text || director.preview?.text}
+                  </p>
                 </div>
               ) : null}
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">Answer</p>
                 <p className="mt-1 text-2xl font-bold leading-snug sm:text-3xl">
-                  {director.crib || 'Reveal a question to see the answer.'}
+                  {active.phaseState.question
+                    ? (director.crib || 'Waiting for the answer key.')
+                    : (director.preview?.answer || director.crib || 'Loading the next question…')}
                 </p>
               </div>
             </div>

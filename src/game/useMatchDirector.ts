@@ -5,10 +5,18 @@ import { pickBossVillain } from '../lib/bosses.ts'
 import { BOOK_TITLES } from '../lib/books.ts'
 import { ACT2_MS, POINTS, SABOTAGE_MS, SHOT_CLOCK_MS, WAGER_ANSWER_MS } from '../lib/constants.ts'
 import { pickSpread, rapidQuestions, relayAssignments, toPool } from '../lib/pick.ts'
-import { loadSecrets, saveSecrets, type HostSecrets } from '../lib/secrets.ts'
+import { loadSecrets, saveSecrets, type HostSecrets, type PendingHostQuestion } from '../lib/secrets.ts'
 import { emptyPhase } from '../lib/phase.ts'
 import { store } from '../lib/store.ts'
 import type { AnswerDoc, Book, Match, Minigame, Question, SabotageType, Team } from '../types.ts'
+
+export type HostQuestionPreview = {
+  text: string
+  answer: string
+  bookTitle: string
+  showBook: boolean
+  staged: boolean
+}
 
 function playersFor(match: Match, teamId: string | null) {
   if (!teamId) return []
@@ -27,6 +35,18 @@ function activeCount(match: Match, teams: Team[], teamId: string | null) {
 function cribFor(question: Pick<Question, 'bookTitle' | 'answer'>) {
   if (question.answer.trim().toLowerCase() === question.bookTitle.trim().toLowerCase()) return question.bookTitle
   return `${question.bookTitle} — ${question.answer}`
+}
+
+function previewFromSecrets(secrets: HostSecrets): HostQuestionPreview | null {
+  const pending = secrets.pending
+  if (!pending) return null
+  return {
+    text: pending.question,
+    answer: cribFor(pending),
+    bookTitle: pending.bookTitle,
+    showBook: pending.answer.trim().toLowerCase() !== pending.bookTitle.trim().toLowerCase(),
+    staged: true,
+  }
 }
 
 function publicQuestion(question: Question, showBook: boolean) {
@@ -59,6 +79,7 @@ export function useMatchDirector(
   const wagerTimerRef = useRef<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [crib, setCrib] = useState('')
+  const [preview, setPreview] = useState<HostQuestionPreview | null>(null)
   const [shotClock, setShotClock] = useState(true)
   const [stealArmed, setStealArmed] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -86,26 +107,47 @@ export function useMatchDirector(
     const secrets = loadSecrets(match.id)
     secretsRef.current = secrets
     setCrib(secrets.crib)
+    setPreview(previewFromSecrets(secrets))
     let cancelled = false
     void store.readMatchSecret(match.id).then((remote) => {
       if (cancelled || !remote) return
       const current = secretsRef.current
-      if (current.crib || current.relayAnswer || current.bossKeys || current.sabotageKeys || current.wager) return
+      if (current.crib || current.relayAnswer || current.bossKeys || current.sabotageKeys || current.wager || current.pending) return
       const merged = {
         ...current,
         ...remote,
         usedIds: current.usedIds.length ? current.usedIds : ((remote.usedIds as string[] | undefined) ?? []),
         graded: current.graded,
         crib: typeof remote.crib === 'string' ? remote.crib : current.crib,
+        pending: current.pending ?? ((remote.pending as HostSecrets['pending']) ?? null),
       }
       secretsRef.current = merged
       saveSecrets(match.id, merged)
       setCrib(merged.crib)
+      setPreview(previewFromSecrets(merged))
     })
     return () => {
       cancelled = true
     }
   }, [match?.id])
+
+  useEffect(() => {
+    if (!match || match.status !== 'active') return
+    if (match.phaseState.question || match.phaseState.wager) return
+    if (match.phaseState.act !== 1 && match.phaseState.act !== 3) return
+    if (match.phaseState.act === 1 && match.phaseState.act1Index >= match.phaseState.act1Total) return
+    if (match.phaseState.act === 3 && match.phaseState.act3Index >= match.phaseState.act3Total) return
+    stageNextQuestion(match.phaseState.act)
+  }, [
+    match?.id,
+    match?.status,
+    match?.phaseState.act,
+    match?.phaseState.question?.id,
+    match?.phaseState.wager,
+    match?.phaseState.act1Index,
+    match?.phaseState.act3Index,
+    bank.length,
+  ])
 
   useEffect(() => {
     if (!match) return
@@ -185,6 +227,60 @@ export function useMatchDirector(
       void store.writeMatchSecret(match.id, { ...next }).catch(() => undefined)
     }
     setCrib(next.crib)
+    setPreview(previewFromSecrets(next))
+  }
+
+  function excludeSet() {
+    return new Set(secretsRef.current.usedIds)
+  }
+
+  function toPending(question: Question): PendingHostQuestion {
+    return {
+      id: question.id,
+      question: question.question,
+      answer: question.answer,
+      bookTitle: question.bookTitle,
+      difficulty: question.difficulty,
+    }
+  }
+
+  function resolvePendingQuestion(pending: PendingHostQuestion | null | undefined) {
+    if (!pending) return null
+    const fromBank = bankRef.current.find((item) => item.id === pending.id)
+    if (!fromBank || fromBank.usedInTournament || excludeSet().has(fromBank.id)) return null
+    return fromBank
+  }
+
+  function stageNextQuestion(act: 1 | 3) {
+    const secrets = secretsRef.current
+    const existing = resolvePendingQuestion(secrets.pending)
+    if (existing) {
+      secrets.pending = toPending(existing)
+      secrets.crib = cribFor(existing)
+      remember(secrets)
+      return existing
+    }
+    const options =
+      act === 3
+        ? { difficulty: 'difficult' as const, plotOnly: true, exclude: excludeSet() }
+        : { exclude: excludeSet() }
+    const [question] = pickSpread(bankRef.current, 1, options)
+    if (!question) {
+      secrets.pending = null
+      remember(secrets)
+      return null
+    }
+    secrets.pending = toPending(question)
+    secrets.crib = cribFor(question)
+    remember(secrets)
+    return question
+  }
+
+  function clearPending(message?: string) {
+    const secrets = secretsRef.current
+    secrets.pending = null
+    if (message !== undefined) secrets.crib = message
+    remember(secrets)
   }
 
   function schedule(immediate: boolean) {
@@ -243,10 +339,6 @@ export function useMatchDirector(
         store.patch('questions', question.id, { usedInTournament: true, updatedAt: Date.now() }),
       ),
     )
-  }
-
-  function excludeSet() {
-    return new Set(secretsRef.current.usedIds)
   }
 
   function grade(answer: AnswerDoc) {
@@ -396,6 +488,7 @@ export function useMatchDirector(
     error,
     setError,
     crib,
+    preview,
     shotClock,
     setShotClock,
     stealArmed,
@@ -410,7 +503,7 @@ export function useMatchDirector(
       const current = liveRef.current
       if (!current) return
       if (current.phaseState.act1Index >= current.phaseState.act1Total) return
-      const [question] = pickSpread(bankRef.current, 1, { exclude: excludeSet() })
+      const question = stageNextQuestion(1)
       if (!question) {
         setError('No unused questions left in this mode. Reset the used flags or add more.')
         return
@@ -418,6 +511,7 @@ export function useMatchDirector(
       setError(null)
       const showBook = question.answer.trim().toLowerCase() !== question.bookTitle.trim().toLowerCase()
       const secrets = secretsRef.current
+      secrets.pending = null
       secrets.crib = cribFor(question)
       remember(secrets, true)
       void consume([question])
@@ -452,8 +546,13 @@ export function useMatchDirector(
         if (next.phaseState.act === 1) next.phaseState.act1Index += 1
         if (next.phaseState.act === 3 && !next.phaseState.wager) next.phaseState.act3Index += 1
       })
+      const current = liveRef.current
+      if (current && (current.phaseState.act === 1 || current.phaseState.act === 3) && !current.phaseState.wager) {
+        window.setTimeout(() => stageNextQuestion(current.phaseState.act === 3 ? 3 : 1), 0)
+      }
     },
     startAct2() {
+      clearPending('Act 2 is on the Chromebooks. Spin the wheel, then start the minigame.')
       edit((next) => {
         next.currentAct = 2
         next.phaseState.act = 2
@@ -465,9 +564,6 @@ export function useMatchDirector(
         next.phaseState.minigame = null
         next.phaseState.minigameStarted = false
       })
-      const secrets = secretsRef.current
-      secrets.crib = 'Act 2 is on the Chromebooks. Spin the wheel, then start the minigame.'
-      remember(secrets)
     },
     spinWheel() {
       const result: Minigame = (['relay', 'boss', 'sabotage'] as const)[Math.floor(Math.random() * 3)]
@@ -558,22 +654,20 @@ export function useMatchDirector(
         next.phaseState.answerReveal = null
         next.phaseState.timerEndsAt = null
       })
+      window.setTimeout(() => stageNextQuestion(3), 0)
     },
     revealAct3() {
       const current = liveRef.current
       if (!current) return
       if (current.phaseState.act3Index >= current.phaseState.act3Total) return
-      const [question] = pickSpread(bankRef.current, 1, {
-        difficulty: 'difficult',
-        plotOnly: true,
-        exclude: excludeSet(),
-      })
+      const question = stageNextQuestion(3)
       if (!question) {
         setError('No unused difficult plot questions left.')
         return
       }
       setError(null)
       const secrets = secretsRef.current
+      secrets.pending = null
       secrets.crib = cribFor(question)
       remember(secrets, true)
       void consume([question])
@@ -584,6 +678,7 @@ export function useMatchDirector(
       })
     },
     beginWager() {
+      clearPending()
       const [question] = pickSpread(bankRef.current, 1, {
         difficulty: 'difficult',
         plotOnly: true,
@@ -595,6 +690,7 @@ export function useMatchDirector(
       }
       setError(null)
       const secrets = secretsRef.current
+      secrets.pending = null
       secrets.wager = { prompt: question.question, answer: question.answer, percentA: null, percentB: null }
       secrets.crib = cribFor(question)
       remember(secrets, true)
