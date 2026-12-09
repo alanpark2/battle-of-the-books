@@ -140,7 +140,7 @@ function MatchStage({
   return (
     <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-6 py-8">
       <div className="relative z-10 flex items-start justify-between gap-4">
-        <div className="w-[min(20vw,22vh)] shrink-0">
+        <div className="relative z-10 w-[min(20vw,22vh)] shrink-0 overflow-x-clip">
           <StreakScore
             name={a}
             score={match.scoreA}
@@ -148,12 +148,12 @@ function MatchStage({
             leading={Math.round(match.scoreA) > Math.round(match.scoreB)}
           />
         </div>
-        <div className="z-20 pt-4 text-center">
+        <div className="relative z-20 shrink-0 px-2 pt-4 text-center">
           <p className="text-xs uppercase tracking-[0.22em] text-gold">Room</p>
           <p className="font-display text-6xl tracking-[0.18em]">{match.roomCode}</p>
           {seconds !== null ? <p className={`mt-2 font-display text-5xl ${seconds <= 5 ? 'text-coral' : ''}`}>{seconds}</p> : null}
         </div>
-        <div className="w-[min(20vw,22vh)] shrink-0">
+        <div className="relative z-10 w-[min(20vw,22vh)] shrink-0 overflow-x-clip">
           <StreakScore
             name={b}
             score={match.scoreB}

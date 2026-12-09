@@ -24,10 +24,10 @@ export function StreakScore({
   const burning = streak >= 2
   const display = size === 'display'
   const tone = display ? 'streak-fire-display' : 'streak-fire-host'
-  // Extra punch when leading; fire growth still capped by progress.
+  // Extra punch when leading; keep scale modest so 3-digit scores fit the corner pocket.
   const scoreScale = display
-    ? (leading ? 1.12 : 1) + (burning ? (progress - 0.22) * (0.7 / 0.78) : 0)
-    : (leading ? 1.08 : 1) + (burning ? progress * 0.22 : 0)
+    ? (leading ? 1.06 : 1) + (burning ? (progress - 0.22) * (0.28 / 0.78) : 0)
+    : (leading ? 1.06 : 1) + (burning ? progress * 0.14 : 0)
 
   const style = burning
     ? ({
@@ -87,13 +87,15 @@ export function StreakScore({
             style={
               display
                 ? {
+                    // Stay inside the ~20vw/22vh corner pocket even at max blaze / 3-digit scores.
                     fontSize: burning
-                      ? `clamp(3.75rem, calc(4rem + ${progress * 6.5}vmin), 8.5rem)`
+                      ? `clamp(3.25rem, calc(3.4rem + ${progress * 3.8}vmin), 6.25rem)`
                       : leading
-                        ? 'clamp(4.75rem, 7vmin, 6.5rem)'
+                        ? 'clamp(4.25rem, 6vmin, 5.75rem)'
                         : '4.5rem',
                     lineHeight: 0.95,
                     fontWeight: leading ? 900 : undefined,
+                    maxWidth: '100%',
                   }
                 : leading
                   ? { fontSize: '3.35rem', fontWeight: 900, lineHeight: 0.95 }

@@ -338,6 +338,8 @@ select {
   display: flex;
   align-items: flex-end;
   justify-content: inherit;
+  /* Clip only decorative blaze overflow via the corner slot; keep score readable. */
+  isolation: isolate;
 }
 
 .streak-score-root[data-align='right'] .streak-fire-pocket {
@@ -394,7 +396,8 @@ select {
 
 .streak-blaze {
   position: absolute;
-  inset: -35% -40% -20%;
+  /* Stay inside the corner pocket; grow fill with --fire-progress instead of spilling toward room code. */
+  inset: calc(18% - var(--fire-progress) * 18%) calc(12% - var(--fire-progress) * 12%) calc(8% - var(--fire-progress) * 10%);
   border-radius: 50%;
   background:
     radial-gradient(circle at 50% 70%, rgb(255 230 150 / 55%) 0 12%, transparent 38%),
@@ -402,7 +405,7 @@ select {
     radial-gradient(circle at 50% 40%, rgb(255 60 20 / 35%) 0 42%, transparent 72%);
   filter: blur(calc(6px + var(--fire-progress) * 10px));
   opacity: calc(0.4 + var(--fire-progress) * 0.55);
-  transform: scale(var(--flame-scale));
+  transform: scale(calc(0.72 + var(--fire-progress) * 0.55));
   animation: streak-ember-breathe 1.05s ease-in-out infinite;
   pointer-events: none;
   z-index: 0;
