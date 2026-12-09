@@ -54,6 +54,8 @@ function Console() {
   const [act1Length, setAct1Length] = useState<ActLength>(7)
   const [act3Length, setAct3Length] = useState<ActLength>(3)
   const [error, setError] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
+  const [resettingClass, setResettingClass] = useState(false)
   const [rosters, setRosters] = useState<Record<string, string[]>>({})
   const student = useStudentSession()
   const active = matches.data.find((match) => match.id === session.data?.activeMatchId && match.status === 'active') ?? null
@@ -118,6 +120,10 @@ function Console() {
     return () => window.removeEventListener('keydown', onKey)
   }, [active, director])
 
+  useEffect(() => {
+    setNote(null)
+  }, [mode])
+
   async function setMode(next: Mode) {
     if (active) return
     await store.save('session', {
@@ -175,16 +181,56 @@ function Console() {
     await store.save('teams', team)
   }
 
-  async function generate() {
+  async function generate(options?: { shuffleSeeds?: boolean }) {
     if (teams.data.length < 2) {
       setError(mode === 'history' ? 'Add at least two history teams first (Team A, Team B…).' : 'Register at least two teams in this mode first.')
       return
     }
     setError(null)
-    const fresh = teams.data.map((team) => ({ ...team, wins: 0, losses: 0, bracketStatus: 'winners' as const, isChampion: false }))
+    let ordered = teams.data.slice().sort((a, b) => a.seed - b.seed)
+    if (options?.shuffleSeeds) {
+      for (let index = ordered.length - 1; index > 0; index -= 1) {
+        const swap = Math.floor(Math.random() * (index + 1))
+        const current = ordered[index]
+        ordered[index] = ordered[swap]
+        ordered[swap] = current
+      }
+      await Promise.all(ordered.map((team, seed) => store.patch('teams', team.id, { seed: seed + 1 })))
+      ordered = ordered.map((team, seed) => ({ ...team, seed: seed + 1 }))
+    }
+    const fresh = ordered.map((team) => ({ ...team, wins: 0, losses: 0, bracketStatus: 'winners' as const, isChampion: false }))
     await store.resetTeamRecords(mode)
     await store.replaceModeMatches(mode, generateDoubleElim(fresh, mode))
     await store.save('session', { id: 'live', mode, activeMatchId: null, scene: 'bracket', updatedAt: Date.now() })
+  }
+
+  /** Between class periods: close the room, reshuffle the bracket, reuse history questions. Keeps teams and topics. */
+  async function resetHistoryClass() {
+    if (mode !== 'history') return
+    if (teams.data.length < 2) {
+      setError('Add at least two history teams first (Team A, Team B…).')
+      return
+    }
+    const ok = window.confirm(
+      'Reset History mode for the next class?\n\nThis will:\n• Close any open room and kick Chromebooks off the match\n• Clear wins/losses and rebuild a fresh bracket (same Team A/B/C… names, new pairings)\n• Mark all history questions unused again\n\nTopics and lettered teams stay. Demo/Live are not touched.',
+    )
+    if (!ok) return
+    setResettingClass(true)
+    setError(null)
+    setNote(null)
+    try {
+      const used = bank.filter((question) => question.usedInTournament)
+      if (used.length) {
+        setBank((current) => current.map((question) => ({ ...question, usedInTournament: false })))
+        await Promise.all(used.map((question) => store.patch('questions', question.id, { usedInTournament: false, updatedAt: Date.now() })))
+      }
+      await generate({ shuffleSeeds: true })
+      setNote('Ready for the next class. Open the first match when the new group is seated, then share the room code.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The class reset did not finish.')
+    } finally {
+      setResettingClass(false)
+    }
   }
 
   const playable = matches.data.filter((match) => match.status === 'pending' && match.teamAId && match.teamBId && !match.isBye)
@@ -211,6 +257,24 @@ function Console() {
       ) : null}
       {error || director.error ? <p className="text-sm text-coral">{error || director.error}</p> : null}
       {bankNote ? <p className="text-sm text-coral">{bankNote}</p> : null}
+      {note ? <p className="text-sm text-teal">{note}</p> : null}
+      {mode === 'history' ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal/40 bg-teal/10 px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-teal">Between classes</p>
+            <p className="mt-1 text-sm text-ink/80">
+              One-click reset for the next period: closes the room, rebuilds the bracket with new pairings, and reopens the history question bank. Teams and topics stay.
+            </p>
+          </div>
+          <Button
+            className="h-12 bg-teal text-paper hover:bg-teal/90"
+            disabled={resettingClass || director.busy || teams.data.length < 2}
+            onClick={() => void resetHistoryClass()}
+          >
+            {resettingClass ? 'Resetting…' : 'Reset for next class'}
+          </Button>
+        </div>
+      ) : null}
 
       {active ? (
         <section className="space-y-4 rounded-3xl border border-ink/10 bg-white p-4">
@@ -495,8 +559,22 @@ function Console() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button onClick={() => void generate()}>Generate / reset bracket</Button>
+              {mode === 'history' ? (
+                <Button
+                  variant="outline"
+                  disabled={resettingClass || director.busy || teams.data.length < 2}
+                  onClick={() => void resetHistoryClass()}
+                >
+                  {resettingClass ? 'Resetting…' : 'Reset for next class'}
+                </Button>
+              ) : null}
               {playable[0] ? <Button className="bg-teal text-paper hover:bg-teal/90" onClick={() => void launch(playable[0])}>Open first match</Button> : null}
             </div>
+            {mode === 'history' ? (
+              <p className="text-sm text-ink/70">
+                Class-hour tip: after each period, tap <strong>Reset for next class</strong>, then <strong>Open first match</strong> and share the new room code. Students pick Team A/B on /play — no names to clear.
+              </p>
+            ) : null}
             <div className="flex flex-wrap gap-2">
               {playable.map((match) => (
                 <Button key={match.id} variant="outline" onClick={() => void launch(match)}>
