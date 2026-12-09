@@ -26,8 +26,8 @@ export function StreakScore({
   const tone = display ? 'streak-fire-display' : 'streak-fire-host'
   // Grow with streak; lead adds a little more punch. Cap is handled by fireProgress.
   const scoreScale = display
-    ? (leading ? 1.1 : 1) + (burning ? (progress - 0.22) * (0.55 / 0.78) : 0)
-    : (leading ? 1.08 : 1) + (burning ? progress * 0.2 : 0)
+    ? (leading ? 1.14 : 1) + (burning ? (progress - 0.22) * (0.5 / 0.78) : 0)
+    : (leading ? 1.1 : 1) + (burning ? progress * 0.2 : 0)
 
   const style = burning
     ? ({
@@ -52,7 +52,7 @@ export function StreakScore({
       {name ? (
         <p
           className={[
-            'streak-score-name relative z-[3] truncate',
+            'streak-score-name relative z-[3] max-w-full text-balance',
             display ? (leading ? 'text-xl font-extrabold sm:text-2xl' : 'text-lg') : leading ? 'text-base font-extrabold' : 'text-sm',
           ].join(' ')}
         >
@@ -87,9 +87,9 @@ export function StreakScore({
             display
               ? {
                   fontSize: burning
-                    ? `clamp(3.5rem, calc(3.6rem + ${progress * 5.2}vmin), 7.25rem)`
+                    ? `clamp(4rem, calc(4.1rem + ${progress * 4.6}vmin), 7rem)`
                     : leading
-                      ? 'clamp(4.5rem, 6.5vmin, 6rem)'
+                      ? 'clamp(5rem, 7vmin, 6.25rem)'
                       : '4.5rem',
                   lineHeight: 0.95,
                   fontWeight: leading ? 900 : undefined,

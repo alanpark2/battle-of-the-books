@@ -341,8 +341,9 @@ select {
 }
 
 .streak-fire .streak-fire-pocket {
-  /* Reserve the corner pocket; fire FX fills it as progress climbs. */
-  aspect-ratio: 1;
+  /* Grow toward the ~20% corner pocket without leaving a huge empty square early. */
+  width: 100%;
+  height: calc(4.75rem + var(--fire-progress) * 12vmin);
   max-width: min(20vw, 22vh);
   max-height: min(20vw, 22vh);
 }
@@ -359,14 +360,14 @@ select {
 
 .streak-fire-fx {
   position: absolute;
-  inset: 0;
+  inset: -8% -6% -4%;
   pointer-events: none;
   z-index: 0;
   /* Soft mask so fire never shows as a hard rectangle. */
-  -webkit-mask-image: radial-gradient(circle at 50% 58%, #000 0 42%, transparent 78%);
-  mask-image: radial-gradient(circle at 50% 58%, #000 0 42%, transparent 78%);
-  transform: scale(calc(0.55 + var(--fire-progress) * 0.45));
-  transform-origin: 50% 60%;
+  -webkit-mask-image: radial-gradient(circle at 50% 62%, #000 0 48%, transparent 82%);
+  mask-image: radial-gradient(circle at 50% 62%, #000 0 48%, transparent 82%);
+  transform: scale(calc(0.7 + var(--fire-progress) * 0.4));
+  transform-origin: 50% 65%;
 }
 
 .streak-score-digits {
@@ -403,11 +404,11 @@ select {
   inset: 0;
   border-radius: 50%;
   background:
-    radial-gradient(circle at 50% 68%, rgb(255 240 180 / 70%) 0 14%, transparent 40%),
-    radial-gradient(circle at 50% 55%, rgb(255 150 40 / 55%) 0 32%, transparent 60%),
-    radial-gradient(circle at 50% 40%, rgb(255 70 25 / 42%) 0 48%, transparent 74%);
-  filter: blur(calc(4px + var(--fire-progress) * 8px));
-  opacity: calc(0.55 + var(--fire-progress) * 0.45);
+    radial-gradient(circle at 50% 72%, rgb(255 220 140 / 55%) 0 12%, transparent 36%),
+    radial-gradient(circle at 50% 58%, rgb(255 130 20 / 70%) 0 34%, transparent 62%),
+    radial-gradient(circle at 50% 38%, rgb(255 55 10 / 55%) 0 50%, transparent 76%);
+  filter: blur(calc(3px + var(--fire-progress) * 7px));
+  opacity: calc(0.7 + var(--fire-progress) * 0.3);
   animation: streak-ember-breathe 1.05s ease-in-out infinite;
 }
 
@@ -440,12 +441,14 @@ select {
 }
 
 .streak-flame-left {
-  left: calc(12% - var(--fire-progress) * 4%);
+  left: calc(-2% - var(--fire-progress) * 6%);
+  bottom: 10%;
   animation-delay: 0s;
 }
 
 .streak-flame-right {
-  right: calc(12% - var(--fire-progress) * 4%);
+  right: calc(-2% - var(--fire-progress) * 6%);
+  bottom: 10%;
   animation-delay: 0.18s;
 }
 
