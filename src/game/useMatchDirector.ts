@@ -878,7 +878,7 @@ export function useMatchDirector(
           winnerId: null,
           loserId: null,
           connectedPlayers: {},
-          phaseState: emptyPhase(current.phaseState.act1Total),
+          phaseState: emptyPhase(current.phaseState.act1Total, current.phaseState.act3Total),
           currentAct: 1,
         })
         const session = await store.getDoc<{ mode: Match['mode'] }>('session', 'live')

@@ -31,7 +31,9 @@ export function HomePage() {
       setError('Give the team a name.')
       return
     }
-    if (roster.length < 2 || roster.length > 10) {
+    if (mode === 'history') {
+      // History teams are host-generated; allow a named team with any roster size, including empty.
+    } else if (roster.length < 2 || roster.length > 10) {
       setError('A team needs between 2 and 10 readers.')
       return
     }
@@ -47,7 +49,7 @@ export function HomePage() {
       const team: Team = {
         id: crypto.randomUUID(),
         name: name.trim(),
-        memberCount: roster.length,
+        memberCount: mode === 'history' ? Math.max(roster.length, 100) : roster.length,
         mode,
         bracketStatus: 'winners',
         wins: 0,
@@ -57,7 +59,7 @@ export function HomePage() {
         createdByUid: student.uid,
       }
       await store.save('teams', team)
-      await store.saveRoster(team.id, roster)
+      if (mode !== 'history' || roster.length >= 2) await store.saveRoster(team.id, roster)
       setName('')
       setMembers(['', ''])
       setMessage(`${team.name} is registered for the ${mode} bracket.`)
@@ -89,12 +91,22 @@ export function HomePage() {
         <form onSubmit={(event) => void submit(event)} className="min-w-0 space-y-4 rounded-3xl border border-ink/10 bg-white p-6">
           <h2 className="font-display text-4xl uppercase">Register a team</h2>
           <div className="flex flex-wrap gap-2">
-            {(['demo', 'live'] as const).map((value) => (
+            {([
+              ['demo', 'Demo mode'],
+              ['history', 'History mode'],
+              ['live', 'Live tournament'],
+            ] as const).map(([value, label]) => (
               <Button key={value} type="button" variant={mode === value ? 'default' : 'outline'} onClick={() => setMode(value)}>
-                {value === 'demo' ? 'Demo mode' : 'Live tournament'}
+                {label}
               </Button>
             ))}
           </div>
+          {mode === 'history' ? (
+            <p className="rounded-2xl bg-[#f3e6fb] px-3 py-2 text-sm text-ink/80">
+              History teams are usually created by the host as Team A / Team B / … with no name list. Students join at{' '}
+              <Link className="underline underline-offset-2" to="/play">/play</Link> with the room code and pick a side. Team size is uncapped.
+            </p>
+          ) : null}
           <div className="space-y-2">
             <Label htmlFor="team-name">Team name</Label>
             <Input id="team-name" value={name} onChange={(event) => setName(event.target.value)} className="h-11" placeholder="The Page Turners" />
@@ -125,7 +137,9 @@ export function HomePage() {
           <Button type="submit" className="h-11" disabled={saving}>{saving ? 'Saving…' : 'Save team'}</Button>
         </form>
         <aside className="min-w-0 space-y-3">
-          <h2 className="font-display text-3xl uppercase">{mode === 'demo' ? 'Demo roster' : 'Live roster'}</h2>
+          <h2 className="font-display text-3xl uppercase">
+            {mode === 'demo' ? 'Demo roster' : mode === 'history' ? 'History roster' : 'Live roster'}
+          </h2>
           {teams.loading ? <p>Loading teams…</p> : null}
           {!teams.loading && teams.data.length === 0 ? <p className="text-sm text-ink/70">No teams in this mode yet.</p> : null}
           <ul className="space-y-2">

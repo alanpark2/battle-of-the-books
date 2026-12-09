@@ -1,12 +1,12 @@
 import { getAuth } from 'firebase/auth'
 import { adultRosterEntry, compareAdultReaders, type AdultRosterEntry } from './adultApproval.ts'
-import { demoBookIdFromTitle } from './books.ts'
+import { demoBookIdFromTitle, historyTopicIdFromTitle } from './books.ts'
 import { prepareCover } from './coverFile.ts'
 import type { ParsedDemoQuestion } from './demoQuestionImport.ts'
 import { retitlePhaseState, retitleSecret } from './bookTitleSync.ts'
 import { firebaseApp, store } from './store.ts'
 import type { ParsedTriviaSheetRow } from './triviaSheet.ts'
-import type { Book, DemoBook, Match, Mode, Question, Teacher } from '../types.ts'
+import type { Book, DemoBook, HistoryTopic, Match, Mode, Question, Teacher } from '../types.ts'
 
 export type { AdultRosterEntry }
 
@@ -237,11 +237,11 @@ export async function importDemoQuestions(bookId: string, rows: ParsedDemoQuesti
   )
 }
 
-/** Owner spreadsheet import for demo or live trivia (additive; never overwrites). */
+/** Owner spreadsheet import for demo, history, or live trivia (additive; never overwrites). */
 export async function importTriviaSheetRows(mode: Mode, rows: ParsedTriviaSheetRow[]) {
   if (!rows.length) return 0
   const now = Date.now()
-  const authorName = mode === 'live' ? 'Live bank' : 'Demo bank'
+  const authorName = mode === 'live' ? 'Live bank' : mode === 'history' ? 'History bank' : 'Demo bank'
   if (store.kind === 'firebase') {
     const payload = await postAdmin({
       action: 'importTriviaSheet',
@@ -255,7 +255,11 @@ export async function importTriviaSheetRows(mode: Mode, rows: ParsedTriviaSheetR
   for (const row of rows) {
     if (mode === 'demo' && row.bookId !== 'general-trivia') {
       const book = await store.getDoc<DemoBook>('demoBooks', row.bookId)
-      if (!book) throw new Error('Add that book to the demo shelf before importing questions.')
+      if (!book) throw new Error('Add that topic to the demo shelf before importing questions.')
+    }
+    if (mode === 'history') {
+      const topic = await store.getDoc<HistoryTopic>('historyBooks', row.bookId)
+      if (!topic) throw new Error('Add that topic to the history shelf before importing questions.')
     }
     if (mode === 'live') {
       const book = await store.getDoc<Book>('books', row.bookId)
@@ -267,7 +271,7 @@ export async function importTriviaSheetRows(mode: Mode, rows: ParsedTriviaSheetR
       id,
       bookId: row.bookId,
       bookTitle: row.bookTitle,
-      authorUid: mode === 'live' ? 'live-bank' : 'demo-bank',
+      authorUid: mode === 'live' ? 'live-bank' : mode === 'history' ? 'history-bank' : 'demo-bank',
       authorName,
       question: row.question,
       answer: row.answer,
@@ -284,6 +288,62 @@ export async function importTriviaSheetRows(mode: Mode, rows: ParsedTriviaSheetR
     await store.patch('books', bookId, { questionCount: Math.max(0, (book.questionCount || 0) + delta) })
   }
   return rows.length
+}
+
+export async function createHistoryTopic(input: { title: string }) {
+  const title = input.title.trim()
+  if (!title) throw new Error('Type a topic title before adding it.')
+  if (title.length > 120) throw new Error('Keep the title under 120 characters.')
+  const existing = await store.list<HistoryTopic>('historyBooks')
+  const orderIndex = existing.reduce((max, topic) => Math.max(max, topic.orderIndex), -1) + 1
+  const id = historyTopicIdFromTitle(title)
+  if (store.kind === 'firebase') {
+    await postAdmin({ action: 'createHistoryBook', id, title, author: '', orderIndex })
+    return id
+  }
+  await store.save('historyBooks', { id, title, author: '', orderIndex, imageUrl: null })
+  return id
+}
+
+export async function saveHistoryTopicDetails(topicId: string, input: { title: string }) {
+  const title = input.title.trim()
+  if (!title) throw new Error('Type a topic title before saving.')
+  if (title.length > 120) throw new Error('Keep the title under 120 characters.')
+  const topic = await store.getDoc<HistoryTopic>('historyBooks', topicId)
+  if (!topic) throw new Error('That history topic is not on the shelf.')
+  if (topic.title === title) return
+  if (store.kind === 'firebase') {
+    await postAdmin({ action: 'updateHistoryBook', bookId: topicId, title, author: '' })
+    return
+  }
+  await retitleModeLocally(topicId, topic.title, title, 'history')
+  await store.patch('historyBooks', topicId, { title })
+}
+
+export async function removeHistoryTopic(topicId: string) {
+  const topic = await store.getDoc<HistoryTopic>('historyBooks', topicId)
+  if (!topic) return
+  if (store.kind === 'firebase') {
+    await postAdmin({ action: 'removeHistoryBook', bookId: topicId })
+    return
+  }
+  await store.remove('historyBooks', topicId)
+}
+
+export async function saveHistoryTopicCover(topicId: string, file: File) {
+  const prepared = await prepareCover(file)
+  const topic = await store.getDoc<HistoryTopic>('historyBooks', topicId)
+  if (!topic) throw new Error('That history topic is not on the shelf.')
+  if (store.kind === 'firebase') {
+    await postAdmin({
+      action: 'historyBookImage',
+      bookId: topicId,
+      contentType: prepared.contentType,
+      data: prepared.base64,
+    })
+    return
+  }
+  await store.patch('historyBooks', topicId, { imageUrl: prepared.dataUrl })
 }
 
 export async function saveDemoBookCover(bookId: string, file: File) {

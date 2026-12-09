@@ -1,4 +1,4 @@
-import type { Book, DemoBook, Mode } from '../types.ts'
+import type { Book, DemoBook, HistoryTopic, Mode } from '../types.ts'
 
 export const BOOKS: Book[] = [
   ['wonder', 'Wonder', 'R.J. Palacio'],
@@ -83,12 +83,12 @@ export function claimUpdate(book: ClaimSource, teacher: { uid: string; name: str
   return fields
 }
 
-/** Project a demo shelf entry into the Book shape game surfaces already expect. */
-export function demoBookAsBook(book: DemoBook): Book {
+/** Project a demo/history shelf entry into the Book shape game surfaces already expect. */
+export function demoBookAsBook(book: DemoBook | HistoryTopic): Book {
   return {
     id: book.id,
     title: book.title,
-    author: book.author,
+    author: book.author || '',
     orderIndex: book.orderIndex,
     claimedByUid: null,
     claimedByName: null,
@@ -97,13 +97,26 @@ export function demoBookAsBook(book: DemoBook): Book {
   }
 }
 
-/** Live tournament uses `books`; demo mode uses the separate `demoBooks` shelf. */
-export function booksForMode(liveBooks: Book[], demoBooks: DemoBook[], mode: Mode): Book[] {
-  if (mode !== 'demo') return liveBooks
-  return demoBooks
-    .slice()
-    .sort((a, b) => a.orderIndex - b.orderIndex || a.title.localeCompare(b.title))
-    .map(demoBookAsBook)
+/** Live tournament uses `books`; demo/history use their own shelves. */
+export function booksForMode(
+  liveBooks: Book[],
+  demoBooks: DemoBook[],
+  mode: Mode,
+  historyTopics: HistoryTopic[] = [],
+): Book[] {
+  if (mode === 'demo') {
+    return demoBooks
+      .slice()
+      .sort((a, b) => a.orderIndex - b.orderIndex || a.title.localeCompare(b.title))
+      .map(demoBookAsBook)
+  }
+  if (mode === 'history') {
+    return historyTopics
+      .slice()
+      .sort((a, b) => a.orderIndex - b.orderIndex || a.title.localeCompare(b.title))
+      .map(demoBookAsBook)
+  }
+  return liveBooks
 }
 
 /** Demo questions that belong to an active demo book (or general trivia). */
@@ -111,6 +124,15 @@ export function demoQuestionsForShelf<T extends { bookId: string; mode: Mode }>(
   const active = new Set(demoBooks.map((book) => book.id))
   active.add('general-trivia')
   return questions.filter((question) => question.mode === 'demo' && active.has(question.bookId))
+}
+
+/** History questions that belong to an active topic. */
+export function historyQuestionsForShelf<T extends { bookId: string; mode: Mode }>(
+  questions: T[],
+  topics: Array<{ id: string }>,
+) {
+  const active = new Set(topics.map((topic) => topic.id))
+  return questions.filter((question) => question.mode === 'history' && active.has(question.bookId))
 }
 
 export function demoBookIdFromTitle(title: string) {
@@ -122,6 +144,27 @@ export function demoBookIdFromTitle(title: string) {
     .slice(0, 28)
   const suffix = Math.random().toString(36).slice(2, 6)
   return `demo-${slug || 'book'}-${suffix}`.slice(0, 40)
+}
+
+export function historyTopicIdFromTitle(title: string) {
+  const slug = title
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 28)
+  const suffix = Math.random().toString(36).slice(2, 6)
+  return `hist-${slug || 'topic'}-${suffix}`.slice(0, 40)
+}
+
+/** UI noun for the shelf item in this mode. */
+export function shelfNoun(mode: Mode, plural = false) {
+  if (mode === 'live') return plural ? 'books' : 'book'
+  return plural ? 'topics' : 'topic'
+}
+
+export function usesTopics(mode: Mode) {
+  return mode === 'demo' || mode === 'history'
 }
 
 export function bookDetailsLine(book: { pages?: number | null; genre?: string | null }) {

@@ -1,4 +1,4 @@
-export type Mode = 'demo' | 'live'
+export type Mode = 'demo' | 'live' | 'history'
 export type Difficulty = 'easy' | 'regular' | 'difficult'
 export type BracketName = 'winners' | 'redemption' | 'finals'
 export type BracketStatus = 'winners' | 'redemption' | 'eliminated'
@@ -27,6 +27,15 @@ export interface Book {
 
 /** Separate practice shelf. Demo matches never read live `books` documents. */
 export interface DemoBook {
+  id: string
+  title: string
+  author: string
+  orderIndex: number
+  imageUrl?: string | null
+}
+
+/** History topics (same shape as demo books; author is optional / unused). */
+export interface HistoryTopic {
   id: string
   title: string
   author: string

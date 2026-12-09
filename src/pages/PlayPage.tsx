@@ -4,12 +4,12 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { BookCover, coverForTitle } from '../components/BookCover.tsx'
-import { booksForMode } from '../lib/books.ts'
+import { booksForMode, shelfNoun, usesTopics } from '../lib/books.ts'
 import { useCountdown, useDoc, useQuery } from '../lib/hooks.ts'
 import { useStudentSession } from '../lib/studentSession.tsx'
 import { store } from '../lib/store.ts'
 import { majorityPercent } from '../lib/wagerVote.ts'
-import type { AnswerDoc, Book, DemoBook, Match, SabotageType } from '../types.ts'
+import type { AnswerDoc, Book, DemoBook, HistoryTopic, Match, SabotageType } from '../types.ts'
 
 export function PlayPage() {
   const [params] = useSearchParams()
@@ -129,7 +129,10 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
   const id = playerId
   const books = useQuery<Book>('books', [])
   const demoBooks = useQuery<DemoBook>('demoBooks', [])
-  const shelf = booksForMode(books.data, demoBooks.data, match.mode)
+  const historyTopics = useQuery<HistoryTopic>('historyBooks', [])
+  const shelf = booksForMode(books.data, demoBooks.data, match.mode, historyTopics.data)
+  const topicish = usesTopics(match.mode)
+  const noun = shelfNoun(match.mode)
   const assignment = phase.relay?.assignments[id]
   const pool = phase.minigame === 'boss' ? phase.boss?.pool : phase.sabotage?.pool
   const question = pool?.[index]
@@ -192,7 +195,7 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
         <div className={scrambled ? 'scramble' : ''}>
           {scrambled ? <p className="scramble-banner">Scramble! Answers keep jumping</p> : null}
           <p className="text-sm uppercase tracking-[0.16em] text-gold">
-            Book Relay · round {phase.relay.round || 1}
+            {topicish ? `${noun[0].toUpperCase()}${noun.slice(1)} Relay` : 'Book Relay'} · round {phase.relay.round || 1}
             {remaining ? ` · ${Math.ceil(remaining / 1000)}s` : ''}
           </p>
           <h2 className={`mt-2 font-display text-3xl ${scrambled ? 'scramble-glitch' : ''}`}>{phase.relay.prompt || 'Who has the book?'}</h2>

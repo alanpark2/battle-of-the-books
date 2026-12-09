@@ -5,11 +5,11 @@ import { BookCover, coverForTitle } from '../components/BookCover.tsx'
 import { BracketBoard } from '../components/BracketBoard.tsx'
 import { Confetti } from '../components/Confetti.tsx'
 import { bossVillainById } from '../lib/bosses.ts'
-import { booksForMode } from '../lib/books.ts'
+import { booksForMode, shelfNoun, usesTopics } from '../lib/books.ts'
 import { MINIGAME_LABEL } from '../lib/constants.ts'
 import { useCountdown, useDoc, useQuery } from '../lib/hooks.ts'
 import { isMuted, playFanfare, playReveal, playTick, playWheel, resumeAudio, setMuted } from '../lib/sounds.ts'
-import type { Book, DemoBook, Match, SessionDoc, Team } from '../types.ts'
+import type { Book, DemoBook, HistoryTopic, Match, SessionDoc, Team } from '../types.ts'
 
 export function DisplayPage() {
   const session = useDoc<SessionDoc>('session', 'live')
@@ -18,6 +18,8 @@ export function DisplayPage() {
   const teams = useQuery<Team>('teams', [{ field: 'mode', value: mode }])
   const books = useQuery<Book>('books', [])
   const demoBooks = useQuery<DemoBook>('demoBooks', [])
+  const historyTopics = useQuery<HistoryTopic>('historyBooks', [])
+  const shelf = booksForMode(books.data, demoBooks.data, mode, historyTopics.data)
   const active = matches.data.find((match) => match.id === session.data?.activeMatchId) ?? null
   const [victory, setVictory] = useState(false)
   const [muted, setMutedState] = useState(isMuted())
@@ -99,7 +101,7 @@ export function DisplayPage() {
           </div>
         </div>
       ) : null}
-      {!victory && showingMatch && active ? <MatchStage match={active} teams={teams.data} books={booksForMode(books.data, demoBooks.data, mode)} remaining={remaining} /> : null}
+      {!victory && showingMatch && active ? <MatchStage match={active} teams={teams.data} books={shelf} remaining={remaining} mode={mode} /> : null}
       {!victory && !showingMatch ? (
         <div className="px-6 py-10">
           <p className="text-sm uppercase tracking-[0.22em] text-gold">Battle of the Books · {mode}</p>
@@ -113,11 +115,26 @@ export function DisplayPage() {
   )
 }
 
-function MatchStage({ match, teams, books, remaining }: { match: Match; teams: Team[]; books: Book[]; remaining: number | null }) {
+function MatchStage({
+  match,
+  teams,
+  books,
+  remaining,
+  mode,
+}: {
+  match: Match
+  teams: Team[]
+  books: Book[]
+  remaining: number | null
+  mode: Match['mode']
+}) {
   const phase = match.phaseState
   const seconds = remaining === null ? null : Math.ceil(remaining / 1000)
   const a = teams.find((team) => team.id === match.teamAId)?.name ?? match.teamAName ?? 'Team A'
   const b = teams.find((team) => team.id === match.teamBId)?.name ?? match.teamBName ?? 'Team B'
+  const noun = shelfNoun(mode)
+  const topicish = usesTopics(mode)
+  const relayLabel = topicish ? `${noun[0].toUpperCase()}${noun.slice(1)} Relay` : 'Book Relay'
   return (
     <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-6 py-8">
       <div className="flex items-start justify-between gap-6">
@@ -140,10 +157,15 @@ function MatchStage({ match, teams, books, remaining }: { match: Match; teams: T
           />
         ) : null}
         {phase.act === 2 && !phase.minigameStarted ? (
-          <Wheel result={phase.wheelResult} spinning={phase.wheelSpinning} />
+          <Wheel result={phase.wheelResult} spinning={phase.wheelSpinning} topicish={topicish} />
         ) : null}
         {phase.act === 2 && phase.minigame === 'relay' && phase.relay ? (
-          <QuestionReveal kicker="Book Relay" text={phase.relay.prompt} book={phase.relay.locked ? 'Locked in' : 'Find the reader who has the book'} answer={phase.relay.locked ? 'The right book is in' : null} />
+          <QuestionReveal
+            kicker={relayLabel}
+            text={phase.relay.prompt}
+            book={phase.relay.locked ? 'Locked in' : topicish ? `Find the reader who has the ${noun}` : 'Find the reader who has the book'}
+            answer={phase.relay.locked ? (topicish ? `The right ${noun} is in` : 'The right book is in') : null}
+          />
         ) : null}
         {phase.act === 2 && phase.minigame === 'boss' && phase.boss ? (
           <BossPanel
@@ -252,10 +274,19 @@ function QuestionReveal({ kicker, text, book, imageUrl, answer }: { kicker: stri
   )
 }
 
-function Wheel({ result, spinning }: { result: Match['phaseState']['wheelResult']; spinning: boolean }) {
+function Wheel({
+  result,
+  spinning,
+  topicish = false,
+}: {
+  result: Match['phaseState']['wheelResult']
+  spinning: boolean
+  topicish?: boolean
+}) {
   const index = result === 'boss' ? 1 : result === 'sabotage' ? 2 : 0
   const center = index * 120 + 60
   const rotation = result ? 360 * 5 + (360 - center) : 0
+  const relayLabel = topicish ? 'Topic Relay' : 'Book Relay'
   return (
     <div className="text-center">
       <p className="mb-6 text-sm uppercase tracking-[0.22em] text-gold">Chaos wheel</p>
@@ -271,11 +302,13 @@ function Wheel({ result, spinning }: { result: Match['phaseState']['wheelResult'
         </div>
       </div>
       <div className="mt-6 flex flex-wrap justify-center gap-3 text-sm">
-        <span className="rounded-full bg-white px-3 py-1 text-[#56007f]">Book Relay</span>
+        <span className="rounded-full bg-white px-3 py-1 text-[#56007f]">{relayLabel}</span>
         <span className="rounded-full bg-[#d7b3ea] px-3 py-1 text-[#2a0042]">Boss Rush</span>
         <span className="rounded-full bg-[#2a0042] px-3 py-1 text-white">Plot Twist</span>
       </div>
-      <p className="mt-4 font-display text-5xl">{result ? MINIGAME_LABEL[result] : 'Spin it'}</p>
+      <p className="mt-4 font-display text-5xl">
+        {result ? (result === 'relay' && topicish ? relayLabel : MINIGAME_LABEL[result]) : 'Spin it'}
+      </p>
     </div>
   )
 }

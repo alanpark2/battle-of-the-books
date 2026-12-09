@@ -57,6 +57,7 @@ interface LocalDB {
   meta: { seed: MetaDoc }
   books: Table
   demoBooks: Table
+  historyBooks: Table
   questions: Table
   teams: Table
   matches: Table
@@ -74,6 +75,7 @@ function emptyDb(): LocalDB {
     meta: { seed: { id: 'seed', seedVersion: 0 } },
     books: {},
     demoBooks: {},
+    historyBooks: {},
     questions: {},
     teams: {},
     matches: {},
@@ -308,12 +310,19 @@ async function repairLockedShapes(db: Firestore, uid: string) {
       const roster = await getDoc(rosterRef)
       if (!roster.exists()) await setDoc(rosterRef, { members })
     }
-    const memberCount = members.length >= 2 ? members.length : Math.min(10, Math.max(2, Number(data.memberCount) || 2))
+    const mode = data.mode === 'live' ? 'live' : data.mode === 'history' ? 'history' : 'demo'
+    const rawCount = Number(data.memberCount) || 0
+    const memberCount =
+      mode === 'history'
+        ? Math.min(500, Math.max(0, Math.floor(rawCount) || members.length || 0))
+        : members.length >= 2
+          ? members.length
+          : Math.min(10, Math.max(2, rawCount || 2))
     const status = data.bracketStatus === 'redemption' || data.bracketStatus === 'eliminated' ? data.bracketStatus : 'winners'
     await setDoc(doc(db, 'teams', item.id), {
       id: item.id,
       name: String(data.name || 'Team').slice(0, 60),
-      mode: data.mode === 'live' ? 'live' : 'demo',
+      mode,
       bracketStatus: status,
       wins: wholeNumber(data.wins),
       losses: wholeNumber(data.losses),

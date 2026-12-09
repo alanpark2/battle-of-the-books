@@ -23,7 +23,7 @@ import {
   parseTriviaSheetCsv,
   type TriviaSheetBook,
 } from '../lib/triviaSheet.ts'
-import type { Book, DemoBook, Mode, Question } from '../types.ts'
+import type { Book, DemoBook, HistoryTopic, Mode, Question } from '../types.ts'
 
 export function TeacherQuestionBankPage() {
   return (
@@ -37,6 +37,7 @@ function Bank() {
   const auth = useAuth()
   const books = useQuery<Book>('books', [])
   const demoBooksQuery = useQuery<DemoBook>('demoBooks', [])
+  const historyTopicsQuery = useQuery<HistoryTopic>('historyBooks', [])
   const questions = useQuery<Question>('questions', [])
   const [editing, setEditing] = useState<Question | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -57,6 +58,10 @@ function Bank() {
     () => demoBooksQuery.data.slice().sort((a, b) => a.orderIndex - b.orderIndex || a.title.localeCompare(b.title)),
     [demoBooksQuery.data],
   )
+  const historyTopics = useMemo(
+    () => historyTopicsQuery.data.slice().sort((a, b) => a.orderIndex - b.orderIndex || a.title.localeCompare(b.title)),
+    [historyTopicsQuery.data],
+  )
   const liveQuestions = useMemo(
     () => questions.data.filter((question) => question.mode === 'live'),
     [questions.data],
@@ -65,6 +70,11 @@ function Bank() {
     () => questions.data.filter((question) => question.mode === 'demo'),
     [questions.data],
   )
+  const historyQuestions = useMemo(
+    () => questions.data.filter((question) => question.mode === 'history'),
+    [questions.data],
+  )
+  const historyByTopic = useMemo(() => groupByBook(historyQuestions), [historyQuestions])
   const demoActiveIds = useMemo(() => new Set(demoBooks.map((book) => book.id)), [demoBooks])
 
   const liveByBook = useMemo(() => groupByBook(liveQuestions), [liveQuestions])
@@ -230,12 +240,12 @@ function Bank() {
         <p className="mt-3 text-sm uppercase tracking-[0.18em] text-teal">Program owner</p>
         <h1 className="font-display text-5xl">Question bank</h1>
         <p className="mt-2 max-w-2xl text-ink/75">
-          Live tournament questions stay on the live shelf. Demo questions are assigned only onto the separate demo shelf.
+          Live tournament questions stay on the live shelf. Demo and History questions are assigned onto their own topic shelves.
         </p>
         <p className="mt-2 text-sm text-ink/60">
-          {questions.loading || demoBooksQuery.loading
+          {questions.loading || demoBooksQuery.loading || historyTopicsQuery.loading
             ? 'Loading questions…'
-            : `${liveQuestions.length} live · ${demoQuestions.length} demo · ${demoBooks.length} demo book${demoBooks.length === 1 ? '' : 's'}`}
+            : `${liveQuestions.length} live · ${demoQuestions.length} demo · ${historyQuestions.length} history · ${historyTopics.length} history topic${historyTopics.length === 1 ? '' : 's'}`}
         </p>
       </div>
       {error ? <p role="alert" className="text-sm text-coral">{error}</p> : null}
@@ -244,8 +254,69 @@ function Bank() {
       <Tabs defaultValue="demo">
         <TabsList>
           <TabsTrigger value="demo">Demo questions</TabsTrigger>
+          <TabsTrigger value="history">History questions</TabsTrigger>
           <TabsTrigger value="live">Live questions</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="history" className="space-y-8">
+          <TriviaSheetPanel
+            mode="history"
+            books={historyTopics}
+            uploading={uploadingMode === 'history'}
+            onDownload={() => downloadTriviaSheetTemplate('history', historyTopics)}
+            onUpload={(file) => void uploadSheet('history', file, historyTopics)}
+          />
+          {historyTopics.length === 0 ? (
+            <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">
+              No history topics yet. Open <Link className="underline-offset-4 hover:underline" to="/teachers/settings">Settings</Link> and add topics, then download the History CSV template.
+            </p>
+          ) : (
+            historyTopics.map((topic) => {
+              const rows = (historyByTopic.get(topic.id) ?? [])
+                .slice()
+                .sort((a, b) => a.createdAt - b.createdAt || a.question.localeCompare(b.question))
+              return (
+                <section key={topic.id} className="space-y-3">
+                  <div className="flex items-start gap-3">
+                    <BookCover title={topic.title} imageUrl={topic.imageUrl} className="h-14 w-10" />
+                    <div>
+                      <h2 className="font-display text-3xl leading-tight">{topic.title}</h2>
+                      <p className="mt-1 text-sm text-ink/60">{rows.length} question{rows.length === 1 ? '' : 's'}</p>
+                    </div>
+                  </div>
+                  {rows.length === 0 ? (
+                    <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">No questions under this topic yet.</p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {rows.map((question) => (
+                        <li key={question.id} className="rounded-2xl border border-ink/10 bg-white px-4 py-3">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="secondary">{question.difficulty}</Badge>
+                            <Badge variant="outline">{question.bookTitle}</Badge>
+                          </div>
+                          <p className="mt-1 font-medium">{question.question}</p>
+                          <p className="text-sm text-ink/70">{question.answer}</p>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            <Button variant="outline" onClick={() => setEditing(question)}>Edit</Button>
+                            <Button
+                              variant="ghost"
+                              onClick={() => {
+                                void store.remove('questions', question.id)
+                                if (editing?.id === question.id) setEditing(null)
+                              }}
+                            >
+                              Delete
+                            </Button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )
+            })
+          )}
+        </TabsContent>
 
         <TabsContent value="demo" className="space-y-8">
           <TriviaSheetPanel
@@ -638,20 +709,29 @@ function TriviaSheetPanel({
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const isDemo = mode === 'demo'
+  const isHistory = mode === 'history'
+  const shelfColumn = mode === 'live' ? 'book' : 'topic'
+  const heading = isDemo
+    ? 'Upload a demo trivia spreadsheet'
+    : isHistory
+      ? 'Upload a history trivia spreadsheet'
+      : 'Upload live tournament trivia'
+  const shelfHint = isDemo
+    ? ' (a demo shelf title, or General Trivia).'
+    : isHistory
+      ? ' (exact title from the history topic shelf).'
+      : ' (exact title from the live 22-book shelf).'
+  const uploadLabel = isDemo ? 'Upload demo CSV' : isHistory ? 'Upload history CSV' : 'Upload live CSV'
   return (
     <section className="space-y-3 rounded-2xl border border-ink/10 bg-white p-4">
       <div>
-        <h2 className="font-display text-3xl leading-tight">
-          {isDemo ? 'Upload a demo trivia spreadsheet' : 'Upload live tournament trivia'}
-        </h2>
+        <h2 className="font-display text-3xl leading-tight">{heading}</h2>
         <p className="mt-1 text-sm text-ink/70">
           Download the CSV template, open it in Google Sheets (File → Import → Upload), fill in
           {' '}<code className="text-xs">question</code>, <code className="text-xs">answer</code>,
           {' '}<code className="text-xs">difficulty</code> (easy / regular / difficult), and
-          {' '}<code className="text-xs">book</code>
-          {isDemo
-            ? ' (a demo shelf title, or General Trivia).'
-            : ' (exact title from the live 22-book shelf).'}
+          {' '}<code className="text-xs">{shelfColumn}</code>
+          {shelfHint}
           {' '}Export as CSV and upload here. New rows are added only — nothing already in the bank is overwritten.
         </p>
       </div>
@@ -662,10 +742,10 @@ function TriviaSheetPanel({
         <Button
           type="button"
           className="h-11"
-          disabled={uploading || (!isDemo && books.length === 0)}
+          disabled={uploading || ((isHistory || mode === 'live') && books.length === 0)}
           onClick={() => inputRef.current?.click()}
         >
-          {uploading ? 'Uploading…' : isDemo ? 'Upload demo CSV' : 'Upload live CSV'}
+          {uploading ? 'Uploading…' : uploadLabel}
         </Button>
         <input
           ref={inputRef}

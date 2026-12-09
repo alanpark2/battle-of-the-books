@@ -15,7 +15,9 @@ export type ParsedTriviaSheetRow = {
 }
 
 const DIFFICULTIES = new Set(['easy', 'regular', 'difficult'])
-const HEADER = ['question', 'answer', 'difficulty', 'book'] as const
+function sheetHeader(mode: Mode) {
+  return mode === 'live' ? (['question', 'answer', 'difficulty', 'book'] as const) : (['question', 'answer', 'difficulty', 'topic'] as const)
+}
 
 function clean(value: string) {
   return value.replace(/\s+/g, ' ').trim()
@@ -99,9 +101,9 @@ function resolveBook(
 ): { bookId: string; bookTitle: string } | { error: string } {
   const value = clean(raw)
   if (!value) {
-    return mode === 'demo'
-      ? { bookId: 'general-trivia', bookTitle: 'General Trivia' }
-      : { error: 'Live rows need a book title or id from the tournament shelf.' }
+    if (mode === 'demo') return { bookId: 'general-trivia', bookTitle: 'General Trivia' }
+    if (mode === 'history') return { error: 'History rows need a topic title from the history shelf.' }
+    return { error: 'Live rows need a book title or id from the tournament shelf.' }
   }
   if (mode === 'demo' && /^(general[-\s]?trivia|general)$/i.test(value)) {
     return { bookId: 'general-trivia', bookTitle: 'General Trivia' }
@@ -111,43 +113,62 @@ function resolveBook(
   const lower = value.toLowerCase()
   const matches = books.filter((book) => book.title.toLowerCase() === lower)
   if (matches.length === 1) return { bookId: matches[0].id, bookTitle: matches[0].title }
-  if (matches.length > 1) return { error: `More than one shelf book is titled “${value}”. Use the book id instead.` }
+  if (matches.length > 1) {
+    return {
+      error: mode === 'live'
+        ? `More than one shelf book is titled “${value}”. Use the book id instead.`
+        : `More than one topic is titled “${value}”. Use the topic id instead.`,
+    }
+  }
   const partial = books.filter((book) => book.title.toLowerCase().includes(lower) || lower.includes(book.title.toLowerCase()))
   if (partial.length === 1) return { bookId: partial[0].id, bookTitle: partial[0].title }
-  return {
-    error: mode === 'demo'
-      ? `No demo book matches “${value}”. Use a demo shelf title, or General Trivia.`
-      : `No live book matches “${value}”. Use an exact title from the 22-book shelf.`,
+  if (mode === 'demo') {
+    return { error: `No demo topic matches “${value}”. Use a demo shelf title, or General Trivia.` }
   }
+  if (mode === 'history') {
+    return { error: `No history topic matches “${value}”. Add it in Settings, then use that exact title.` }
+  }
+  return { error: `No live book matches “${value}”. Use an exact title from the 22-book shelf.` }
 }
 
 /** CSV template users can open in Google Sheets or Excel. */
 export function triviaSheetTemplateCsv(mode: Mode, books: TriviaSheetBook[]) {
   const sampleBook = books[0]
-  const bookLabel = mode === 'demo'
-    ? (sampleBook?.title || 'General Trivia')
-    : (sampleBook?.title || 'Wonder')
+  const bookLabel =
+    mode === 'demo'
+      ? sampleBook?.title || 'General Trivia'
+      : mode === 'history'
+        ? sampleBook?.title || 'Civil War'
+        : sampleBook?.title || 'Wonder'
+  const header = sheetHeader(mode)
   const rows = [
-    HEADER.join(','),
+    header.join(','),
     [
-      csvEscape('What house is Harry sorted into?'),
-      csvEscape('Gryffindor'),
+      csvEscape(mode === 'history' ? 'Who was the first U.S. president?' : 'What house is Harry sorted into?'),
+      csvEscape(mode === 'history' ? 'George Washington' : 'Gryffindor'),
       'regular',
       csvEscape(bookLabel),
     ].join(','),
     [
-      csvEscape("Who is Harry's owl?"),
-      csvEscape('Hedwig'),
+      csvEscape(mode === 'history' ? 'In what year did the Civil War begin?' : "Who is Harry's owl?"),
+      csvEscape(mode === 'history' ? '1861' : 'Hedwig'),
       'easy',
       csvEscape(mode === 'demo' ? 'General Trivia' : bookLabel),
     ].join(','),
   ]
   if (mode === 'demo') {
     rows.push([
-      csvEscape('Replace these sample rows with your questions. Difficulty must be easy, regular, or difficult. Book can be a demo title or General Trivia.'),
+      csvEscape('Replace these sample rows with your questions. Difficulty must be easy, regular, or difficult. Topic can be a demo title or General Trivia.'),
       csvEscape('Sample answer'),
       'regular',
       'General Trivia',
+    ].join(','))
+  } else if (mode === 'history') {
+    rows.push([
+      csvEscape('Replace these sample rows with your questions. Difficulty must be easy, regular, or difficult. Topic must match a history shelf title.'),
+      csvEscape('Sample answer'),
+      'regular',
+      csvEscape(bookLabel),
     ].join(','))
   } else {
     rows.push([
@@ -161,7 +182,9 @@ export function triviaSheetTemplateCsv(mode: Mode, books: TriviaSheetBook[]) {
 }
 
 export function triviaSheetFilename(mode: Mode) {
-  return mode === 'demo' ? 'botb-demo-trivia-template.csv' : 'botb-live-trivia-template.csv'
+  if (mode === 'demo') return 'botb-demo-trivia-template.csv'
+  if (mode === 'history') return 'botb-history-trivia-template.csv'
+  return 'botb-live-trivia-template.csv'
 }
 
 export function downloadTriviaSheetTemplate(mode: Mode, books: TriviaSheetBook[]) {
@@ -190,7 +213,9 @@ export function parseTriviaSheetCsv(
   const questionIndex = looksLikeHeader ? headerIndex(headers, ['question', 'prompt']) : 0
   const answerIndex = looksLikeHeader ? headerIndex(headers, ['answer']) : 1
   const difficultyIndex = looksLikeHeader ? headerIndex(headers, ['difficulty', 'level']) : 2
-  const bookIndex = looksLikeHeader ? headerIndex(headers, ['book', 'booktitle', 'title', 'bookid']) : 3
+  const bookIndex = looksLikeHeader
+    ? headerIndex(headers, ['topic', 'topictitle', 'book', 'booktitle', 'title', 'bookid', 'topicid'])
+    : 3
 
   if (questionIndex < 0 || answerIndex < 0) {
     return { rows: [], error: 'The spreadsheet needs question and answer columns.' }

@@ -28,3 +28,8 @@ export const MINIGAME_LABEL: Record<'relay' | 'boss' | 'sabotage', string> = {
   boss: 'Boss Rush',
   sabotage: 'Plot Twist',
 }
+
+export function minigameLabel(kind: 'relay' | 'boss' | 'sabotage', topicMode = false) {
+  if (kind === 'relay' && topicMode) return 'Topic Relay'
+  return MINIGAME_LABEL[kind]
+}

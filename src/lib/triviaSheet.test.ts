@@ -29,6 +29,16 @@ describe('triviaSheet', () => {
     expect(parsed.rows[1].difficulty).toBe('easy')
   })
 
+  it('parses a history topic template', () => {
+    const topics = [{ id: 'hist-civil', title: 'Civil War' }]
+    const csv = triviaSheetTemplateCsv('history', topics)
+    expect(csv.split('\n')[0]).toBe('question,answer,difficulty,topic')
+    const parsed = parseTriviaSheetCsv(csv, 'history', topics)
+    expect(parsed.error).toBeUndefined()
+    expect(parsed.rows[0].bookTitle).toBe('Civil War')
+    expect(parsed.rows[0].bookId).toBe('hist-civil')
+  })
+
   it('resolves live books by title and rejects unknown titles', () => {
     const ok = parseTriviaSheetCsv(
       'question,answer,difficulty,book\nWho is Auggie?,August Pullman,regular,Wonder\n',
