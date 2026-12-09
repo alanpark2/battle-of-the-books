@@ -24,10 +24,10 @@ export function StreakScore({
   const burning = streak >= 2
   const display = size === 'display'
   const tone = display ? 'streak-fire-display' : 'streak-fire-host'
-  // Extra punch when leading; keep scale modest so 3-digit scores fit the corner pocket.
+  // Grow with streak; lead adds a little more punch. Cap is handled by fireProgress.
   const scoreScale = display
-    ? (leading ? 1.06 : 1) + (burning ? (progress - 0.22) * (0.28 / 0.78) : 0)
-    : (leading ? 1.06 : 1) + (burning ? progress * 0.14 : 0)
+    ? (leading ? 1.14 : 1) + (burning ? (progress - 0.22) * (0.5 / 0.78) : 0)
+    : (leading ? 1.1 : 1) + (burning ? progress * 0.2 : 0)
 
   const style = burning
     ? ({
@@ -52,62 +52,58 @@ export function StreakScore({
       {name ? (
         <p
           className={[
-            'streak-score-name relative z-[3]',
-            display ? (leading ? 'text-2xl font-extrabold' : 'text-lg') : leading ? 'text-base font-extrabold' : 'text-sm',
+            'streak-score-name relative z-[3] max-w-full text-balance',
+            display ? (leading ? 'text-xl font-extrabold sm:text-2xl' : 'text-lg') : leading ? 'text-base font-extrabold' : 'text-sm',
           ].join(' ')}
         >
           {name}
         </p>
       ) : null}
       <div className={`streak-fire-pocket ${align === 'right' ? 'ml-auto' : ''}`}>
-        <div className="streak-fire-stage">
-          {burning ? (
-            <>
-              <span className="streak-blaze" aria-hidden />
-              <span className="streak-flame streak-flame-back" aria-hidden />
-              <span className="streak-flame streak-flame-left" aria-hidden />
-              <span className="streak-flame streak-flame-right" aria-hidden />
-              <span className="streak-flame streak-flame-core" aria-hidden />
-              <span className="streak-ember" aria-hidden />
-              <span className="streak-spark streak-spark-a" aria-hidden />
-              <span className="streak-spark streak-spark-b" aria-hidden />
-              <span className="streak-spark streak-spark-c" aria-hidden />
-            </>
-          ) : null}
-          <motion.p
-            key={`${Math.round(score)}:${Math.min(streak, FIRE_SIZE_CAP_STREAK)}:${leading ? 'L' : 'T'}`}
-            className={[
-              'relative z-[2] font-display',
-              burning ? 'streak-fire-score' : '',
-              leading ? 'streak-leading-score' : '',
-              !display && !burning ? 'text-5xl' : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
-            style={
-              display
-                ? {
-                    // Stay inside the ~20vw/22vh corner pocket even at max blaze / 3-digit scores.
-                    fontSize: burning
-                      ? `clamp(3.25rem, calc(3.4rem + ${progress * 3.8}vmin), 6.25rem)`
-                      : leading
-                        ? 'clamp(4.25rem, 6vmin, 5.75rem)'
-                        : '4.5rem',
-                    lineHeight: 0.95,
-                    fontWeight: leading ? 900 : undefined,
-                    maxWidth: '100%',
-                  }
-                : leading
-                  ? { fontSize: '3.35rem', fontWeight: 900, lineHeight: 0.95 }
-                  : undefined
-            }
-            initial={burning || leading ? { scale: Math.max(0.9, scoreScale * 0.9), y: 8 } : false}
-            animate={{ scale: scoreScale, y: 0 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 16 }}
-          >
-            {Math.round(score)}
-          </motion.p>
-        </div>
+        {burning ? (
+          <div className="streak-fire-fx" aria-hidden>
+            <span className="streak-blaze" />
+            <span className="streak-flame streak-flame-back" />
+            <span className="streak-flame streak-flame-left" />
+            <span className="streak-flame streak-flame-right" />
+            <span className="streak-flame streak-flame-core" />
+            <span className="streak-ember" />
+            <span className="streak-spark streak-spark-a" />
+            <span className="streak-spark streak-spark-b" />
+            <span className="streak-spark streak-spark-c" />
+          </div>
+        ) : null}
+        <motion.p
+          key={`${Math.round(score)}:${Math.min(streak, FIRE_SIZE_CAP_STREAK)}:${leading ? 'L' : 'T'}`}
+          className={[
+            'streak-score-digits relative z-[2] font-display',
+            burning ? 'streak-fire-score' : '',
+            leading ? 'streak-leading-score' : '',
+            !display && !burning && !leading ? 'text-5xl' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          style={
+            display
+              ? {
+                  fontSize: burning
+                    ? `clamp(4rem, calc(4.1rem + ${progress * 4.6}vmin), 7rem)`
+                    : leading
+                      ? 'clamp(5rem, 7vmin, 6.25rem)'
+                      : '4.5rem',
+                  lineHeight: 0.95,
+                  fontWeight: leading ? 900 : undefined,
+                }
+              : leading
+                ? { fontSize: '3.35rem', fontWeight: 900, lineHeight: 0.95 }
+                : undefined
+          }
+          initial={burning || leading ? { scale: Math.max(0.9, scoreScale * 0.9), y: 8 } : false}
+          animate={{ scale: scoreScale, y: 0 }}
+          transition={{ type: 'spring', stiffness: 380, damping: 16 }}
+        >
+          {Math.round(score)}
+        </motion.p>
       </div>
       {burning ? (
         <p className="streak-fire-label relative z-[3] mt-1 text-xs font-semibold uppercase tracking-[0.16em]">
