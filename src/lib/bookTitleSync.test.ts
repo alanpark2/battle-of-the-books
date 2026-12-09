@@ -29,10 +29,14 @@ describe('book title sync', () => {
       resolved: false,
       percentA: 10,
       percentB: 20,
+      votesA: {},
+      votesB: {},
       correctA: null,
       correctB: null,
       deltaA: null,
       deltaB: null,
+      submissionsA: [],
+      submissionsB: [],
       answerTextA: '',
       answerTextB: '',
       answerAtA: null,
@@ -48,6 +52,7 @@ describe('book title sync', () => {
       assignments: { p1: { options: ['Holes', 'Wonder', 'Hatchet', 'Frindle'] } },
       winnerTeamId: null,
       locked: false,
+      round: 1,
     }
     const { phase: next, changed } = retitlePhaseState(phase, 'Holes', 'Holes (Sachar)')
     expect(changed).toBe(true)

@@ -12,19 +12,23 @@ import type { AdultRosterEntry } from '../lib/adultApproval.ts'
 import {
   canOpenProgramSettings,
   createDemoBook,
+  createHistoryTopic,
   listAdultReaders,
   migrateLegacyDemoOverlays,
   removeDemoBook,
+  removeHistoryTopic,
   saveBookAuthor,
   saveBookCover,
   saveBookFacts,
   saveBookTitle,
   saveDemoBookCover,
   saveDemoBookDetails,
+  saveHistoryTopicCover,
+  saveHistoryTopicDetails,
 } from '../lib/programSettings.ts'
 import { firebaseConfigured } from '../lib/store.ts'
 import { useEnsureShelf } from '../lib/useEnsureShelf.ts'
-import type { Book, DemoBook } from '../types.ts'
+import type { Book, DemoBook, HistoryTopic } from '../types.ts'
 
 export function TeacherSettingsPage() {
   return (
@@ -38,6 +42,7 @@ function Settings() {
   const auth = useAuth()
   const books = useQuery<Book>('books', [])
   const demoBooks = useQuery<DemoBook>('demoBooks', [])
+  const historyTopics = useQuery<HistoryTopic>('historyBooks', [])
   const shelf = useEnsureShelf(auth.teacher?.id ?? null, auth.user?.email ?? null)
   const [migrating, setMigrating] = useState(false)
   const [migrateNote, setMigrateNote] = useState<string | null>(null)
@@ -69,6 +74,7 @@ function Settings() {
 
   const ordered = books.data.slice().sort((a, b) => a.orderIndex - b.orderIndex)
   const orderedDemo = demoBooks.data.slice().sort((a, b) => a.orderIndex - b.orderIndex || a.title.localeCompare(b.title))
+  const orderedHistory = historyTopics.data.slice().sort((a, b) => a.orderIndex - b.orderIndex || a.title.localeCompare(b.title))
 
   async function runMigrate() {
     setMigrating(true)
@@ -90,7 +96,7 @@ function Settings() {
         <p className="mt-3 text-sm uppercase tracking-[0.18em] text-teal">Program owner</p>
         <h1 className="font-display text-5xl">Settings</h1>
         <p className="mt-3 max-w-2xl text-lg text-ink/75">
-          See who has signed in, manage this year’s live shelf, and keep a completely separate demo shelf for practice.
+          See who has signed in, manage this year’s live shelf, keep a demo topic shelf for practice, and build a history topic shelf for History mode.
         </p>
       </div>
 
@@ -117,12 +123,12 @@ function Settings() {
 
       <section className="space-y-4">
         <div>
-          <h2 className="font-display text-3xl">Demo shelf</h2>
+          <h2 className="font-display text-3xl">Demo topics</h2>
           <p className="mt-2 max-w-2xl text-sm text-ink/75">
-            A separate practice list. Add only the familiar books you want for Demo mode and Test Trivia. Deleting a demo book never changes the live shelf.
+            A separate practice list. Add only the topics you want for Demo mode and Test Trivia. Deleting a demo topic never changes the live shelf.
           </p>
           <p className="mt-2 text-sm text-ink/60">
-            {orderedDemo.length} demo book{orderedDemo.length === 1 ? '' : 's'}
+            {orderedDemo.length} demo topic{orderedDemo.length === 1 ? '' : 's'}
           </p>
         </div>
         <AddDemoBookForm />
@@ -139,11 +145,38 @@ function Settings() {
           </p>
         ) : null}
         {!demoBooks.loading && !demoBooks.error && orderedDemo.length === 0 ? (
-          <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">No demo books yet. Add one above.</p>
+          <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">No demo topics yet. Add one above.</p>
         ) : null}
         <div className="grid gap-3 lg:grid-cols-2">
           {orderedDemo.map((book) => (
             <DemoBookSettingsRow key={book.id} book={book} />
+          ))}
+        </div>
+      </section>
+
+      <section className="space-y-4">
+        <div>
+          <h2 className="font-display text-3xl">History topics</h2>
+          <p className="mt-2 max-w-2xl text-sm text-ink/75">
+            Flexible topic shelf for History mode. No author needed. Upload a cover image per topic, then load questions from the History CSV template in the question bank.
+          </p>
+          <p className="mt-2 text-sm text-ink/60">
+            {orderedHistory.length} history topic{orderedHistory.length === 1 ? '' : 's'}
+          </p>
+        </div>
+        <AddHistoryTopicForm />
+        {historyTopics.loading ? <p role="status">Loading the history shelf…</p> : null}
+        {historyTopics.error ? (
+          <p role="alert" className="rounded-2xl border border-coral/30 bg-white p-4 text-sm text-coral">
+            The history shelf could not load. Deploy the latest Firestore rules (they need a public-read `historyBooks` collection), then refresh this page.
+          </p>
+        ) : null}
+        {!historyTopics.loading && !historyTopics.error && orderedHistory.length === 0 ? (
+          <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">No history topics yet. Add one above.</p>
+        ) : null}
+        <div className="grid gap-3 lg:grid-cols-2">
+          {orderedHistory.map((topic) => (
+            <HistoryTopicSettingsRow key={topic.id} topic={topic} />
           ))}
         </div>
       </section>
@@ -240,6 +273,139 @@ function pledgeLabel(adult: AdultRosterEntry) {
   return `Accepted ${formatted}`
 }
 
+function AddHistoryTopicForm() {
+  const [title, setTitle] = useState('')
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [error, setError] = useState<string | null>(null)
+
+  async function add() {
+    setState('saving')
+    setError(null)
+    try {
+      await createHistoryTopic({ title })
+      setTitle('')
+      setState('saved')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'That history topic could not be added.')
+      setState('error')
+    }
+  }
+
+  return (
+    <div className="rounded-3xl border border-ink/10 bg-white p-4">
+      <p className="text-sm font-medium">Add a history topic</p>
+      <div className="mt-3 space-y-1">
+        <Label htmlFor="new-history-title">Topic title</Label>
+        <Input
+          id="new-history-title"
+          value={title}
+          className="h-11"
+          placeholder="Civil War"
+          onChange={(event) => {
+            setTitle(event.target.value)
+            if (state !== 'idle') setState('idle')
+          }}
+        />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button className="h-10" disabled={state === 'saving'} onClick={() => void add()}>
+          {state === 'saving' ? 'Adding…' : 'Add to history shelf'}
+        </Button>
+        {state === 'saved' ? <p className="text-sm text-teal">Added.</p> : null}
+        {error ? <p className="text-sm text-coral">{error}</p> : null}
+      </div>
+    </div>
+  )
+}
+
+function HistoryTopicSettingsRow({ topic }: { topic: HistoryTopic }) {
+  const [title, setTitle] = useState(topic.title)
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setTitle(topic.title)
+  }, [topic.title])
+
+  async function save() {
+    setState('saving')
+    setError(null)
+    try {
+      await saveHistoryTopicDetails(topic.id, { title })
+      setState('saved')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'That topic could not be saved.')
+      setState('error')
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm(`Remove “${topic.title}” from the history shelf?`)) return
+    setState('saving')
+    setError(null)
+    try {
+      await removeHistoryTopic(topic.id)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'That topic could not be removed.')
+      setState('error')
+    }
+  }
+
+  async function onCover(file: File | null) {
+    if (!file) return
+    setState('saving')
+    setError(null)
+    try {
+      await saveHistoryTopicCover(topic.id, file)
+      setState('saved')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'That cover could not be saved.')
+      setState('error')
+    }
+  }
+
+  return (
+    <div className="rounded-3xl border border-ink/10 bg-white p-4">
+      <div className="flex items-start gap-3">
+        <BookCover title={topic.title} imageUrl={topic.imageUrl} className="h-16 w-12" />
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="space-y-1">
+            <Label htmlFor={`history-title-${topic.id}`}>Topic</Label>
+            <Input
+              id={`history-title-${topic.id}`}
+              value={title}
+              className="h-11"
+              onChange={(event) => {
+                setTitle(event.target.value)
+                if (state !== 'idle') setState('idle')
+              }}
+            />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button className="h-10" disabled={state === 'saving'} onClick={() => void save()}>
+              {state === 'saving' ? 'Saving…' : 'Save topic'}
+            </Button>
+            <Label className="inline-flex h-10 cursor-pointer items-center rounded-md border border-input px-3 text-sm">
+              Upload cover
+              <input
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                onChange={(event) => void onCover(event.target.files?.[0] ?? null)}
+              />
+            </Label>
+            <Button className="h-10" variant="outline" disabled={state === 'saving'} onClick={() => void remove()}>
+              Remove
+            </Button>
+          </div>
+          {state === 'saved' ? <p className="text-sm text-teal">Saved.</p> : null}
+          {error ? <p className="text-sm text-coral">{error}</p> : null}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function AddDemoBookForm() {
   const [title, setTitle] = useState('')
   const [author, setAuthor] = useState('')
@@ -255,14 +421,14 @@ function AddDemoBookForm() {
       setAuthor('')
       setState('saved')
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'That demo book could not be added.')
+      setError(reason instanceof Error ? reason.message : 'That demo topic could not be added.')
       setState('error')
     }
   }
 
   return (
     <div className="rounded-3xl border border-ink/10 bg-white p-4">
-      <p className="text-sm font-medium">Add a demo book</p>
+      <p className="text-sm font-medium">Add a demo topic</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <Label htmlFor="new-demo-title">Title</Label>

@@ -9,10 +9,13 @@ import {
   demoBookAsBook,
   demoBookIdFromTitle,
   demoQuestionsForShelf,
+  historyQuestionsForShelf,
+  historyTopicIdFromTitle,
   readPageCount,
   readerHasBook,
+  shelfNoun,
 } from './books.ts'
-import type { DemoBook } from '../types.ts'
+import type { DemoBook, HistoryTopic } from '../types.ts'
 
 describe('bookCreatePayload', () => {
   it('leaves a null cover off the new document', () => {
@@ -81,5 +84,30 @@ describe('bookCreatePayload', () => {
         [demo],
       ).map((question) => question.bookId),
     ).toEqual([demo.id, 'general-trivia'])
+  })
+
+  it('keeps the history topic shelf separate and labels topics', () => {
+    const topic: HistoryTopic = {
+      id: 'hist-civil-war-ab12',
+      title: 'Civil War',
+      author: '',
+      orderIndex: 0,
+      imageUrl: null,
+    }
+    expect(booksForMode(BOOKS, [], 'history', [topic]).map((book) => book.id)).toEqual([topic.id])
+    expect(historyTopicIdFromTitle('Civil War!')).toMatch(/^hist-civil-war-[a-z0-9]+$/)
+    expect(shelfNoun('history')).toBe('topic')
+    expect(shelfNoun('demo', true)).toBe('topics')
+    expect(shelfNoun('live')).toBe('book')
+    expect(
+      historyQuestionsForShelf(
+        [
+          { bookId: topic.id, mode: 'history' },
+          { bookId: 'other', mode: 'history' },
+          { bookId: topic.id, mode: 'demo' },
+        ],
+        [topic],
+      ).map((question) => question.bookId),
+    ).toEqual([topic.id])
   })
 })

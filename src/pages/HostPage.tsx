@@ -9,13 +9,19 @@ import { BracketBoard } from '../components/BracketBoard.tsx'
 import { TeacherGate } from '../components/TeacherGate.tsx'
 import { useMatchDirector } from '../game/useMatchDirector.ts'
 import { generateDoubleElim } from '../lib/bracket.ts'
-import { bookReaders, booksForMode, demoQuestionsForShelf } from '../lib/books.ts'
+import { bookReaders, booksForMode, demoQuestionsForShelf, historyQuestionsForShelf, shelfNoun, usesTopics } from '../lib/books.ts'
 import { emptyPhase } from '../lib/phase.ts'
 import { makeRoomCode } from '../lib/pick.ts'
 import { firebaseConfigured, store } from '../lib/store.ts'
 import { useDoc, useQuery } from '../lib/hooks.ts'
-import { MINIGAME_LABEL, QUESTION_GOAL } from '../lib/constants.ts'
-import type { Book, DemoBook, Match, Mode, Question, SessionDoc, Team } from '../types.ts'
+import { minigameLabel, QUESTION_GOAL } from '../lib/constants.ts'
+import { nextTeamLetterIndex, teamLetterName } from '../lib/teamLetters.ts'
+import { rankSubmissionsByArrival } from '../lib/wagerVote.ts'
+import { useStudentSession } from '../lib/studentSession.tsx'
+import type { Book, DemoBook, HistoryTopic, Match, Mode, Question, SessionDoc, Team } from '../types.ts'
+
+const ACT_LENGTH_OPTIONS = [3, 4, 5, 6, 7, 8, 9] as const
+type ActLength = (typeof ACT_LENGTH_OPTIONS)[number]
 
 export function HostPage() {
   if (firebaseConfigured) {
@@ -41,14 +47,20 @@ function Console() {
   const teams = useQuery<Team>('teams', [{ field: 'mode', value: mode }])
   const books = useQuery<Book>('books', [])
   const demoBooks = useQuery<DemoBook>('demoBooks', [])
-  const shelf = booksForMode(books.data, demoBooks.data, mode)
+  const historyTopics = useQuery<HistoryTopic>('historyBooks', [])
+  const shelf = booksForMode(books.data, demoBooks.data, mode, historyTopics.data)
   const [bank, setBank] = useState<Question[]>([])
   const [bankNote, setBankNote] = useState<string | null>(null)
-  const [actLength, setActLength] = useState<6 | 7 | 8>(7)
+  const [act1Length, setAct1Length] = useState<ActLength>(7)
+  const [act3Length, setAct3Length] = useState<ActLength>(3)
   const [error, setError] = useState<string | null>(null)
   const [rosters, setRosters] = useState<Record<string, string[]>>({})
+  const student = useStudentSession()
   const active = matches.data.find((match) => match.id === session.data?.activeMatchId && match.status === 'active') ?? null
   const director = useMatchDirector(active, bank, teams.data, matches.data, shelf)
+  const topicMode = usesTopics(mode)
+  const noun = shelfNoun(mode)
+  const nouns = shelfNoun(mode, true)
 
   useEffect(() => {
     let cancel = false
@@ -66,7 +78,12 @@ function Console() {
     const load = async () => {
       if (firebaseConfigured) await store.seedLibrary().catch(() => undefined)
       const rows = await store.list<Question>('questions', [{ field: 'mode', value: mode }])
-      const bankRows = mode === 'demo' ? demoQuestionsForShelf(rows, shelf) : rows
+      const bankRows =
+        mode === 'demo'
+          ? demoQuestionsForShelf(rows, shelf)
+          : mode === 'history'
+            ? historyQuestionsForShelf(rows, shelf)
+            : rows
       if (!cancel) setBank(bankRows)
     }
     load().catch((reason: unknown) => {
@@ -127,16 +144,40 @@ function Console() {
       winnerId: null,
       loserId: null,
       currentAct: 1,
-      phaseState: emptyPhase(actLength),
+      phaseState: emptyPhase(act1Length, act3Length),
       connectedPlayers: {},
     }
     await store.save('matches', next)
     await store.save('session', { id: 'live', mode, activeMatchId: match.id, scene: 'match', updatedAt: Date.now() })
   }
 
+  async function addLetteredTeam() {
+    if (mode !== 'history') return
+    if (!student.uid && firebaseConfigured) {
+      setError(student.error || 'Sign in or wait for this Chromebook to connect before adding teams.')
+      return
+    }
+    setError(null)
+    const index = nextTeamLetterIndex(teams.data.map((team) => team.name))
+    const seed = teams.data.reduce((max, team) => Math.max(max, team.seed), 0) + 1
+    const team: Team = {
+      id: crypto.randomUUID(),
+      name: teamLetterName(index),
+      memberCount: 100,
+      mode: 'history',
+      bracketStatus: 'winners',
+      wins: 0,
+      losses: 0,
+      seed,
+      isChampion: false,
+      createdByUid: student.uid || 'history-host',
+    }
+    await store.save('teams', team)
+  }
+
   async function generate() {
     if (teams.data.length < 2) {
-      setError('Register at least two teams in this mode first.')
+      setError(mode === 'history' ? 'Add at least two history teams first (Team A, Team B…).' : 'Register at least two teams in this mode first.')
       return
     }
     setError(null)
@@ -157,7 +198,8 @@ function Console() {
           <h1 className="font-display text-4xl">Judge’s table</h1>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant={mode === 'demo' ? 'default' : 'outline'} disabled={Boolean(active)} onClick={() => void setMode('demo')}>Demo mode (testing)</Button>
+          <Button variant={mode === 'demo' ? 'default' : 'outline'} disabled={Boolean(active)} onClick={() => void setMode('demo')}>Demo mode</Button>
+          <Button variant={mode === 'history' ? 'default' : 'outline'} disabled={Boolean(active)} onClick={() => void setMode('history')}>History mode</Button>
           <Button variant={mode === 'live' ? 'default' : 'outline'} disabled={Boolean(active)} onClick={() => void setMode('live')}>Live tournament (22 books)</Button>
           <Button asChild variant="outline"><Link to="/display" target="_blank">Open projector</Link></Button>
         </div>
@@ -184,6 +226,12 @@ function Console() {
               <a className="text-sm underline" href={`/play?room=${active.roomCode}`} target="_blank" rel="noreferrer">Open a Chromebook</a>
             </div>
           </div>
+          <ActBriefing
+            act={active.phaseState.act}
+            wager={Boolean(active.phaseState.wager)}
+            minigame={active.phaseState.minigame ?? active.phaseState.wheelResult}
+            mode={mode}
+          />
           <div className="flex min-h-52 flex-col rounded-2xl bg-[#f3e6fb] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs uppercase tracking-[0.16em]">Judge’s answer — not on the projector</p>
@@ -266,8 +314,13 @@ function Console() {
               <div className="flex flex-wrap gap-2">
                 <Button className="h-12" onClick={director.spinWheel} disabled={active.phaseState.minigameStarted}>Spin the wheel</Button>
                 <Button className="h-12" onClick={director.startMinigame} disabled={!active.phaseState.wheelResult || active.phaseState.minigameStarted}>
-                  Start {active.phaseState.wheelResult ? MINIGAME_LABEL[active.phaseState.wheelResult] : 'minigame'}
+                  Start {active.phaseState.wheelResult ? minigameLabel(active.phaseState.wheelResult, topicMode) : 'minigame'}
                 </Button>
+                {active.phaseState.minigame === 'relay' ? (
+                  <Button className="h-12" variant="outline" onClick={director.nextRelay} disabled={!active.phaseState.minigameStarted}>
+                    Next relay question
+                  </Button>
+                ) : null}
                 <Button className="h-12" variant="outline" onClick={director.endMinigame}>Continue to Act 3</Button>
               </div>
               {active.phaseState.boss ? (
@@ -280,7 +333,14 @@ function Console() {
                 </p>
               ) : null}
               {active.phaseState.sabotage ? <p className="text-sm">Power meters {Math.round(active.phaseState.sabotage.meterA)}% – {Math.round(active.phaseState.sabotage.meterB)}%. Full meter unlocks Blizzard, Scramble, or a 15% Point Heist.</p> : null}
-              {active.phaseState.relay?.locked ? <p className="text-sm">Relay locked by {active.phaseState.relay.winnerTeamId === active.teamAId ? active.teamAName : active.teamBName}.</p> : null}
+              {active.phaseState.relay ? (
+                <p className="text-sm">
+                  Relay round {active.phaseState.relay.round || 1}.
+                  {active.phaseState.relay.locked
+                    ? ` Locked by ${active.phaseState.relay.winnerTeamId === active.teamAId ? active.teamAName : active.teamBName}. Next prompt auto-deals while time remains, or tap Next relay question.`
+                    : ' First team to find the real book title scores +150.'}
+                </p>
+              ) : null}
             </div>
           ) : null}
           {active.phaseState.act === 3 ? (
@@ -292,8 +352,17 @@ function Console() {
                       Reveal Difficult Question ({active.phaseState.act3Index}/{active.phaseState.act3Total})
                     </Button>
                     <Button className="h-12" variant="outline" onClick={director.skip}>Next</Button>
-                    <Button className="h-12 bg-teal text-paper hover:bg-teal/90" onClick={director.beginWager}>Final wager</Button>
+                    <Button
+                      className="h-12 bg-teal text-paper hover:bg-teal/90"
+                      onClick={director.beginWager}
+                      disabled={active.phaseState.act3Index < active.phaseState.act3Total}
+                    >
+                      Final wager
+                    </Button>
                   </div>
+                  <p className="text-sm text-ink/70">
+                    Finish all {active.phaseState.act3Total} difficult questions first (Reveal → award → Next). Then Final wager starts the percent vote and plot question.
+                  </p>
                   <div>
                     <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
                       Award points · mirrored for a host facing the teams (B left, A right)
@@ -314,10 +383,12 @@ function Console() {
                 </>
               ) : (
                 <div className="w-full space-y-3">
-                  <Button className="h-12" onClick={director.revealWager} disabled={active.phaseState.wager.questionRevealed}>Reveal the plot question</Button>
+                  <Button className="h-12" onClick={director.revealWager} disabled={active.phaseState.wager.questionRevealed}>
+                    Reveal the plot question
+                  </Button>
                   <p className="flex flex-wrap items-center gap-2 text-sm text-ink/70">
                     {active.phaseState.wager.questionRevealed ? (
-                      'Teams have 25 seconds to type one shared answer. A partial name such as “harry p.” can still be correct. Projector scores stay put until both teams are judged.'
+                      'Players submit their own answers for 25 seconds. The list below is arrival order across both teams — use it to credit the first good answer, then mark each team. Scores change only after both teams are judged.'
                     ) : (
                       <>
                         <BookCover
@@ -325,22 +396,44 @@ function Console() {
                           imageUrl={coverForTitle(shelf, active.phaseState.wager.bookTitle)}
                           className="h-10 w-8"
                         />
-                        <span>Book on screen: {active.phaseState.wager.bookTitle}. Teams lock a secret percent, then you reveal the question.</span>
+                        <span>
+                          {topicMode ? 'Topic' : 'Book'} on screen: {active.phaseState.wager.bookTitle}. Wait while teammates vote a percent
+                          (shown as the majority). Then reveal the question to freeze those percents.
+                        </span>
                       </>
                     )}
                   </p>
+                  {active.phaseState.wager.resolved ? (
+                    <p className="text-sm font-semibold text-teal">
+                      Wager resolved: {active.teamBName} {active.phaseState.wager.deltaB && active.phaseState.wager.deltaB > 0 ? '+' : ''}
+                      {active.phaseState.wager.deltaB ?? 0}, {active.teamAName}{' '}
+                      {active.phaseState.wager.deltaA && active.phaseState.wager.deltaA > 0 ? '+' : ''}
+                      {active.phaseState.wager.deltaA ?? 0}.
+                    </p>
+                  ) : active.phaseState.wager.questionRevealed ? (
+                    <p className="text-sm text-ink/70">
+                      {(active.phaseState.wager.correctA === null || active.phaseState.wager.correctB === null)
+                        ? 'Scores stay put until you judge both teams.'
+                        : null}
+                    </p>
+                  ) : null}
+                  <WagerArrivalBoard
+                    revealed={active.phaseState.wager.questionRevealed}
+                    teamA={active.teamAName ?? 'Team A'}
+                    teamB={active.teamBName ?? 'Team B'}
+                    submissionsA={active.phaseState.wager.submissionsA ?? []}
+                    submissionsB={active.phaseState.wager.submissionsB ?? []}
+                  />
                   <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
-                    Judge answers · mirrored for a host facing the teams (B left, A right)
+                    Mark each team · mirrored for a host facing the teams (B left, A right)
                   </p>
                   <div className="grid gap-3 md:grid-cols-2">
                     <Judgment
                       label="Team B"
                       team={active.teamBName ?? 'Team B'}
                       percent={active.phaseState.wager.percentB}
+                      votes={Object.keys(active.phaseState.wager.votesB ?? {}).length}
                       percentLocked={active.phaseState.wager.lockedB}
-                      text={active.phaseState.wager.answerTextB}
-                      by={active.phaseState.wager.answerByB}
-                      locked={active.phaseState.wager.answerLockedB}
                       judged={active.phaseState.wager.correctB}
                       revealed={active.phaseState.wager.questionRevealed}
                       onCorrect={() => director.gradeWager('B', true)}
@@ -350,10 +443,8 @@ function Console() {
                       label="Team A"
                       team={active.teamAName ?? 'Team A'}
                       percent={active.phaseState.wager.percentA}
+                      votes={Object.keys(active.phaseState.wager.votesA ?? {}).length}
                       percentLocked={active.phaseState.wager.lockedA}
-                      text={active.phaseState.wager.answerTextA}
-                      by={active.phaseState.wager.answerByA}
-                      locked={active.phaseState.wager.answerLockedA}
                       judged={active.phaseState.wager.correctA}
                       revealed={active.phaseState.wager.questionRevealed}
                       onCorrect={() => director.gradeWager('A', true)}
@@ -383,16 +474,26 @@ function Console() {
         <Tabs defaultValue="bracket">
           <TabsList>
             <TabsTrigger value="bracket">Bracket</TabsTrigger>
-            <TabsTrigger value="books">{mode === 'demo' ? 'Demo books' : '22 books'}</TabsTrigger>
+            <TabsTrigger value="books">
+              {mode === 'demo' ? 'Demo topics' : mode === 'history' ? 'History topics' : '22 books'}
+            </TabsTrigger>
             <TabsTrigger value="teams">Teams</TabsTrigger>
             <TabsTrigger value="bank">Question bank</TabsTrigger>
           </TabsList>
           <TabsContent value="bracket" className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm">Act 1 length</span>
-              {([6, 7, 8] as const).map((count) => (
-                <Button key={count} size="sm" variant={actLength === count ? 'default' : 'outline'} onClick={() => setActLength(count)}>{count}</Button>
+              <span className="text-sm">Act 1 questions</span>
+              {ACT_LENGTH_OPTIONS.map((count) => (
+                <Button key={`a1-${count}`} size="sm" variant={act1Length === count ? 'default' : 'outline'} onClick={() => setAct1Length(count)}>{count}</Button>
               ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm">Act 3 questions</span>
+              {ACT_LENGTH_OPTIONS.map((count) => (
+                <Button key={`a3-${count}`} size="sm" variant={act3Length === count ? 'default' : 'outline'} onClick={() => setAct3Length(count)}>{count}</Button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
               <Button onClick={() => void generate()}>Generate / reset bracket</Button>
               {playable[0] ? <Button className="bg-teal text-paper hover:bg-teal/90" onClick={() => void launch(playable[0])}>Open first match</Button> : null}
             </div>
@@ -408,24 +509,44 @@ function Console() {
           <TabsContent value="books" className="space-y-3">
             {mode === 'demo' ? (
               <p className="text-sm text-ink/70">
-                Demo books come from the separate demo shelf in <Link className="underline-offset-4 hover:underline" to="/teachers/settings">Settings</Link>. They are not linked to the live tournament list.
+                Demo topics come from the separate demo shelf in <Link className="underline-offset-4 hover:underline" to="/teachers/settings">Settings</Link>. They are not linked to the live tournament list.
               </p>
             ) : null}
-            {mode === 'demo' && shelf.length === 0 ? (
-              <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">No demo books yet. Add some in Settings.</p>
+            {mode === 'history' ? (
+              <p className="text-sm text-ink/70">
+                History topics are managed in <Link className="underline-offset-4 hover:underline" to="/teachers/settings">Settings</Link>. Upload covers there, then load questions from the History CSV template in the question bank.
+              </p>
+            ) : null}
+            {(mode === 'demo' || mode === 'history') && shelf.length === 0 ? (
+              <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">No {nouns} yet. Add some in Settings.</p>
             ) : null}
             <div className="grid gap-3 md:grid-cols-2">
               {shelf.slice().sort((a, b) => a.orderIndex - b.orderIndex).map((book) => (
-                <BookEditor key={book.id} book={book} editable={mode === 'live'} />
+                <BookEditor key={book.id} book={book} editable={mode === 'live'} topicLabel={topicMode} />
               ))}
             </div>
           </TabsContent>
           <TabsContent value="teams" className="space-y-2">
+            {mode === 'history' ? (
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-ink/10 bg-white px-3 py-2">
+                <p className="flex-1 text-sm text-ink/70">
+                  Pre-generate lettered teams with no name list. Students join at /play with the room code and pick a side. Team size is uncapped.
+                </p>
+                <Button onClick={() => void addLetteredTeam()}>
+                  Add {teamLetterName(nextTeamLetterIndex(teams.data.map((team) => team.name)))}
+                </Button>
+              </div>
+            ) : null}
             {teams.data.slice().sort((a, b) => a.seed - b.seed).map((team) => (
               <div key={team.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-ink/10 bg-white px-3 py-2">
                 <div>
                   <p className="font-semibold">{team.name}</p>
-                  <p className="text-xs text-ink/60">{(rosters[team.id] ?? []).join(', ') || `${team.memberCount} readers`} · {team.wins}-{team.losses} · {team.bracketStatus}</p>
+                  <p className="text-xs text-ink/60">
+                    {mode === 'history'
+                      ? 'Open join · no roster required'
+                      : (rosters[team.id] ?? []).join(', ') || `${team.memberCount} readers`}
+                    {' · '}{team.wins}-{team.losses} · {team.bracketStatus}
+                  </p>
                 </div>
                 <div className="flex gap-1">
                   <Button size="sm" variant="outline" onClick={() => void swapSeed(team, teams.data, -1)}>Up</Button>
@@ -436,7 +557,10 @@ function Console() {
             ))}
           </TabsContent>
           <TabsContent value="bank" className="space-y-3">
-            <p>{bank.length} questions in {mode} mode. {bank.filter((question) => question.usedInTournament).length} already used. Goal is {QUESTION_GOAL} per book.</p>
+            <p>
+              {bank.length} questions in {mode} mode. {bank.filter((question) => question.usedInTournament).length} already used.
+              {mode === 'live' ? ` Goal is ${QUESTION_GOAL} per book.` : ` Load more from the ${noun} CSV template in the question bank.`}
+            </p>
             <Button
               variant="outline"
               onClick={() => {
@@ -484,14 +608,157 @@ function AwardPad({
   )
 }
 
+function actBriefing(act: 1 | 2 | 3, wager: boolean, minigame: string | null, mode: Mode) {
+  const noun = shelfNoun(mode)
+  const topicish = usesTopics(mode)
+  if (act === 1) {
+    return {
+      title: 'Act 1 · Buzzer round',
+      device: 'Physical buzzer (not Chromebooks)',
+      answer: 'Teams buzz in and say the answer out loud. You award Correct / Steal.',
+      teamwork: 'Team effort — anyone on the team may buzz; the team shares the answer.',
+      host: 'Reveal → listen for the buzz → award Correct (or Steal) → Next. Shot clock optional.',
+    }
+  }
+  if (act === 2) {
+    if (minigame === 'relay') {
+      return {
+        title: topicish ? `Act 2 · ${noun[0].toUpperCase()}${noun.slice(1)} Relay` : 'Act 2 · Book Relay',
+        device: topicish ? `Chromebooks — tap ${noun} covers` : 'Chromebooks — tap book covers',
+        answer: `Players tap ${noun} titles on their screens. No typing. No buzzer.`,
+        teamwork: `Team race — first teammate to tap the real ${noun} title scores for the whole team (+150).`,
+        host: 'Spin → Start. Next prompt auto-deals after a lock; use Next relay question anytime. Continue to Act 3 when the timer ends.',
+      }
+    }
+    if (minigame === 'boss') {
+      return {
+        title: 'Act 2 · Boss Rush',
+        device: 'Chromebooks — tap answer buttons',
+        answer: 'Two choices at a time; a miss slides in the next choice. No typing. No buzzer.',
+        teamwork: 'Everyone plays on their own Chromebook. Correct taps deal damage (100 ÷ connected players on that team).',
+        host: 'Spin → Start. Watch damage on screen. You do not award points by hand. Continue to Act 3 when ready.',
+      }
+    }
+    if (minigame === 'sabotage') {
+      return {
+        title: 'Act 2 · Plot Twist',
+        device: 'Chromebooks — tap answer buttons',
+        answer: 'Two choices at a time; a miss slides in the next choice. No typing. No buzzer.',
+        teamwork: 'Everyone plays on their own Chromebook. Fill the team power meter, then cast Blizzard / Scramble / Heist on the other team.',
+        host: 'Spin → Start. Chromebooks grade themselves. Continue to Act 3 when ready.',
+      }
+    }
+    return {
+      title: 'Act 2 · Wheel minigame',
+      device: 'Chromebooks (after you Start)',
+      answer: topicish
+        ? `Depends on the spin: ${noun} Relay taps titles; Boss / Plot Twist tap short answers. No buzzer.`
+        : 'Depends on the spin: Book Relay taps titles; Boss / Plot Twist tap short answers. No buzzer.',
+      teamwork: 'Relay is a team race. Boss and Plot Twist are every player on their own Chromebook for the team score.',
+      host: 'Spin the wheel, read the result to the room, then Start. Continue to Act 3 when the round is over.',
+    }
+  }
+  if (wager) {
+    return {
+      title: 'Final wager',
+      device: 'Chromebooks — vote a percent, then type an answer',
+      answer: 'Each player votes a wager %, then types their own answer. No buzzer.',
+      teamwork: 'Percent uses the team majority. Answers are individual — the arrival-order list shows who answered first across both teams.',
+      host: 'Wait for votes → Reveal the plot question → read the ordered answers → mark each team Correct/Incorrect. Scores update only after both teams are judged.',
+    }
+  }
+  return {
+    title: 'Act 3 · Difficult questions',
+    device: 'Physical buzzer (not Chromebooks)',
+    answer: 'Teams buzz in and say the answer out loud. You award Correct (+200).',
+    teamwork: 'Team effort — anyone may buzz; the team shares the answer.',
+    host: 'Reveal → award → Next. After this act’s questions, tap Final wager.',
+  }
+}
+
+function ActBriefing({
+  act,
+  wager,
+  minigame,
+  mode,
+}: {
+  act: 1 | 2 | 3
+  wager: boolean
+  minigame: string | null
+  mode: Mode
+}) {
+  const brief = actBriefing(act, wager, minigame, mode)
+  return (
+    <div className="rounded-2xl border border-teal/40 bg-teal/10 px-4 py-3 text-ink">
+      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal">Read to the room · host instructions</p>
+      <p className="mt-1 font-display text-2xl leading-tight">{brief.title}</p>
+      <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+        <div className="rounded-xl bg-white/70 px-3 py-2">
+          <dt className="text-xs font-semibold uppercase tracking-[0.12em] text-ink/50">Device</dt>
+          <dd className="mt-1 font-medium leading-snug">{brief.device}</dd>
+        </div>
+        <div className="rounded-xl bg-white/70 px-3 py-2">
+          <dt className="text-xs font-semibold uppercase tracking-[0.12em] text-ink/50">How they answer</dt>
+          <dd className="mt-1 font-medium leading-snug">{brief.answer}</dd>
+        </div>
+        <div className="rounded-xl bg-white/70 px-3 py-2 sm:col-span-2">
+          <dt className="text-xs font-semibold uppercase tracking-[0.12em] text-ink/50">Solo or team</dt>
+          <dd className="mt-1 font-medium leading-snug">{brief.teamwork}</dd>
+        </div>
+        <div className="rounded-xl bg-white/70 px-3 py-2 sm:col-span-2">
+          <dt className="text-xs font-semibold uppercase tracking-[0.12em] text-ink/50">Your steps</dt>
+          <dd className="mt-1 font-medium leading-snug">{brief.host}</dd>
+        </div>
+      </dl>
+    </div>
+  )
+}
+
+function WagerArrivalBoard({
+  revealed,
+  teamA,
+  teamB,
+  submissionsA,
+  submissionsB,
+}: {
+  revealed: boolean
+  teamA: string
+  teamB: string
+  submissionsA: Array<{ playerId: string; playerName: string; text: string; at: number }>
+  submissionsB: Array<{ playerId: string; playerName: string; text: string; at: number }>
+}) {
+  const ranked = rankSubmissionsByArrival(submissionsA, submissionsB, teamA, teamB)
+  return (
+    <div className="rounded-2xl border border-ink/10 bg-paper p-3">
+      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
+        Answers in arrival order · both teams
+      </p>
+      {!revealed ? (
+        <p className="mt-2 text-lg text-ink/50">Answers open after Reveal</p>
+      ) : ranked.length === 0 ? (
+        <p className="mt-2 text-lg text-ink/50">No answers yet</p>
+      ) : (
+        <ol className="mt-2 space-y-2">
+          {ranked.map((entry) => (
+            <li key={`${entry.side}-${entry.playerId}`} className="rounded-xl bg-white/80 px-3 py-2">
+              <p className="text-xs uppercase tracking-[0.12em] text-ink/45">
+                #{entry.rank} · {entry.team} · {entry.playerName}
+              </p>
+              <p className="text-lg">“{entry.text.trim() || '…'}”</p>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  )
+}
+
 function Judgment({
   label,
   team,
   percent,
+  votes,
   percentLocked,
-  text,
-  by,
-  locked,
   judged,
   revealed,
   onCorrect,
@@ -500,10 +767,8 @@ function Judgment({
   label: string
   team: string
   percent: number | null
+  votes: number
   percentLocked: boolean
-  text: string
-  by: string | null
-  locked: boolean
   judged: boolean | null
   revealed: boolean
   onCorrect: () => void
@@ -512,9 +777,13 @@ function Judgment({
   return (
     <div className="rounded-2xl border border-ink/10 bg-paper p-3">
       <p className="font-semibold">{label}: {team}</p>
-      <p className="text-sm text-ink/60">{percentLocked ? `${percent ?? 0}% wager locked` : 'Percent still open'}</p>
-      <p className="mt-2 min-h-12 text-lg">“{(text ?? '').trim() || 'No answer yet'}”</p>
-      <p className="text-sm text-ink/60">{locked ? 'Answer locked' : by ? `${by} is typing` : 'Waiting for an answer'}</p>
+      <p className="text-sm text-ink/60">
+        {percentLocked
+          ? `${percent ?? 0}% wager locked${votes ? ` · ${votes} vote${votes === 1 ? '' : 's'}` : ''}`
+          : votes
+            ? `Leading vote ${percent ?? 0}% · ${votes} vote${votes === 1 ? '' : 's'}`
+            : 'Waiting for percent votes'}
+      </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button className="h-12" disabled={!revealed || judged !== null} onClick={onCorrect}>{label} Correct</Button>
         <Button className="h-12" variant="outline" disabled={!revealed || judged !== null} onClick={onIncorrect}>{label} Incorrect</Button>
@@ -529,7 +798,7 @@ function readerLine(book: Book) {
   return readers.length ? `Reading: ${readers.map((reader) => reader.name).join(', ')}` : 'Unclaimed'
 }
 
-function BookEditor({ book, editable }: { book: Book; editable: boolean }) {
+function BookEditor({ book, editable, topicLabel }: { book: Book; editable: boolean; topicLabel?: boolean }) {
   const [author, setAuthor] = useState(book.author)
   useEffect(() => {
     setAuthor(book.author)
@@ -540,12 +809,14 @@ function BookEditor({ book, editable }: { book: Book; editable: boolean }) {
         <BookCover title={book.title} imageUrl={book.imageUrl} className="h-14 w-10" />
         <h3 className="font-display text-2xl leading-tight">{book.title}</h3>
       </div>
-      {editable ? (
+      {topicLabel ? null : editable ? (
         <Input value={author} onChange={(event) => setAuthor(event.target.value)} onBlur={() => void store.patch('books', book.id, { author })} className="mt-2 h-10" aria-label={`${book.title} author`} />
       ) : (
         <p className="mt-2 text-sm text-ink/70">{book.author}</p>
       )}
-      <p className="mt-2 text-xs text-ink/60">{editable ? `${readerLine(book)} · ${book.questionCount}/20` : 'Demo shelf'}</p>
+      <p className="mt-2 text-xs text-ink/60">
+        {editable ? `${readerLine(book)} · ${book.questionCount}/20` : topicLabel ? 'Topic shelf' : 'Demo shelf'}
+      </p>
     </div>
   )
 }

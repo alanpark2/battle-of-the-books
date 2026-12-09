@@ -37,13 +37,17 @@ service cloud.firestore {
           'id', 'name', 'mode', 'bracketStatus', 'wins', 'losses', 'seed', 'isChampion', 'memberCount', 'createdByUid'
         ])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
-        && data.mode in ['demo', 'live']
+        && data.mode in ['demo', 'live', 'history']
         && data.bracketStatus in ['winners', 'redemption', 'eliminated']
         && data.wins is number && data.wins >= 0 && data.wins <= 100
         && data.losses is number && data.losses >= 0 && data.losses <= 100
         && data.seed is number && data.seed >= 0 && data.seed <= 500
         && data.isChampion is bool
-        && data.memberCount is number && data.memberCount >= 2 && data.memberCount <= 10
+        && data.memberCount is number
+        && (
+          (data.mode == 'history' && data.memberCount >= 0 && data.memberCount <= 500)
+          || (data.mode != 'history' && data.memberCount >= 2 && data.memberCount <= 10)
+        )
         && data.createdByUid is string && data.createdByUid.size() <= 128;
     }
     function bookShape(data) {
@@ -66,6 +70,13 @@ service cloud.firestore {
       return data.keys().hasOnly(['id', 'title', 'author', 'orderIndex', 'imageUrl'])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
         && data.author is string && data.author.size() >= 1 && data.author.size() <= 80
+        && data.orderIndex is number && data.orderIndex >= 0 && data.orderIndex <= 500
+        && (!('imageUrl' in data) || data.imageUrl == null || (data.imageUrl is string && data.imageUrl.size() > 0 && data.imageUrl.size() <= 900000));
+    }
+    function historyBookShape(data) {
+      return data.keys().hasOnly(['id', 'title', 'author', 'orderIndex', 'imageUrl'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.author is string && data.author.size() <= 80
         && data.orderIndex is number && data.orderIndex >= 0 && data.orderIndex <= 500
         && (!('imageUrl' in data) || data.imageUrl == null || (data.imageUrl is string && data.imageUrl.size() > 0 && data.imageUrl.size() <= 900000));
     }
@@ -103,7 +114,7 @@ service cloud.firestore {
         && data.question is string && data.question.size() >= 1 && data.question.size() <= 800
         && data.answer is string && data.answer.size() >= 1 && data.answer.size() <= 400
         && data.difficulty in ['easy', 'regular', 'difficult']
-        && data.mode in ['demo', 'live']
+        && data.mode in ['demo', 'live', 'history']
         && data.usedInTournament is bool
         && data.createdAt is number
         && data.updatedAt is number;
@@ -185,6 +196,11 @@ service cloud.firestore {
     }
 
     match /demoBooks/{id} {
+      allow read: if true;
+      allow create, update, delete: if false;
+    }
+
+    match /historyBooks/{id} {
       allow read: if true;
       allow create, update, delete: if false;
     }
@@ -284,7 +300,7 @@ service cloud.firestore {
       allow read: if true;
       allow create, update: if isTeacher()
         && request.resource.data.keys().hasOnly(['id', 'mode', 'activeMatchId', 'scene', 'updatedAt'])
-        && request.resource.data.mode in ['demo', 'live']
+        && request.resource.data.mode in ['demo', 'live', 'history']
         && request.resource.data.scene in ['bracket', 'match', 'victory'];
       allow delete: if false;
     }

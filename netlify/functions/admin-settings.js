@@ -227,14 +227,15 @@ async function importDemoQuestions(body, owner) {
 }
 
 async function importTriviaSheet(body, owner) {
-  const mode = body.mode === 'live' ? 'live' : 'demo'
+  const mode = body.mode === 'live' ? 'live' : body.mode === 'history' ? 'history' : 'demo'
   const authorName = String(body.authorName || '').trim().slice(0, 80)
-    || (mode === 'live' ? 'Live bank' : 'Demo bank')
+    || (mode === 'live' ? 'Live bank' : mode === 'history' ? 'History bank' : 'Demo bank')
   const rows = Array.isArray(body.questions) ? body.questions : []
   if (!rows.length) return json(400, { error: 'Upload at least one question and answer.' })
   if (rows.length > 200) return json(400, { error: 'Import up to 200 questions at a time.' })
   const db = getDb()
-  const shelfSnap = await db.collection(mode === 'demo' ? 'demoBooks' : 'books').get()
+  const shelfCollection = mode === 'demo' ? 'demoBooks' : mode === 'history' ? 'historyBooks' : 'books'
+  const shelfSnap = await db.collection(shelfCollection).get()
   const shelfIds = new Set(shelfSnap.docs.map((item) => item.id))
   const now = Date.now()
   let batch = db.batch()
@@ -255,14 +256,18 @@ async function importTriviaSheet(body, owner) {
       return json(400, { error: 'Difficulty must be easy, regular, or difficult.' })
     }
     if (!bookTitle || bookTitle.length > 120) {
-      return json(400, { error: 'Each row needs a book title.' })
+      return json(400, { error: mode === 'live' ? 'Each row needs a book title.' : 'Each row needs a topic title.' })
     }
     if (mode === 'demo') {
       if (bookId !== 'general-trivia' && !BOOK_ID.test(bookId)) {
-        return json(400, { error: 'That demo book is not on the shelf.' })
+        return json(400, { error: 'That demo topic is not on the shelf.' })
       }
       if (bookId !== 'general-trivia' && !shelfIds.has(bookId)) {
-        return json(404, { error: 'Add that book to the demo shelf before importing questions.' })
+        return json(404, { error: 'Add that topic to the demo shelf before importing questions.' })
+      }
+    } else if (mode === 'history') {
+      if (!BOOK_ID.test(bookId) || !shelfIds.has(bookId)) {
+        return json(404, { error: 'Add that topic to the history shelf before importing questions.' })
       }
     } else {
       if (!BOOK_ID.test(bookId) || !shelfIds.has(bookId)) {
@@ -411,6 +416,68 @@ async function setDemoBookImage(body) {
   return json(200, { ok: true })
 }
 
+async function createHistoryBook(body) {
+  const id = String(body.id || '')
+  const title = String(body.title || '').trim()
+  const author = String(body.author || '').trim()
+  const orderIndex = Number(body.orderIndex)
+  if (!BOOK_ID.test(id)) return json(400, { error: 'That history topic id is not valid.' })
+  if (!title) return json(400, { error: 'Type a topic title before adding it.' })
+  if (title.length > 120) return json(400, { error: 'Keep the title under 120 characters.' })
+  if (author.length > 80) return json(400, { error: 'Keep the author under 80 characters.' })
+  if (!Number.isFinite(orderIndex) || orderIndex < 0 || orderIndex > 500) {
+    return json(400, { error: 'That history shelf order could not be saved.' })
+  }
+  const db = getDb()
+  const bookRef = db.collection('historyBooks').doc(id)
+  if ((await bookRef.get()).exists) return json(409, { error: 'That history topic already exists.' })
+  await bookRef.set({ id, title, author, orderIndex, imageUrl: null })
+  return json(200, { ok: true, id })
+}
+
+async function updateHistoryBook(body) {
+  const bookId = String(body.bookId || '')
+  const title = String(body.title || '').trim()
+  const author = String(body.author || '').trim()
+  if (!BOOK_ID.test(bookId)) return json(400, { error: 'That history topic is not on the shelf.' })
+  if (!title) return json(400, { error: 'Type a topic title before saving.' })
+  if (title.length > 120) return json(400, { error: 'Keep the title under 120 characters.' })
+  if (author.length > 80) return json(400, { error: 'Keep the author under 80 characters.' })
+  const db = getDb()
+  const bookRef = db.collection('historyBooks').doc(bookId)
+  const bookSnap = await bookRef.get()
+  if (!bookSnap.exists) return json(404, { error: 'That history topic is not on the shelf.' })
+  const previous = String(bookSnap.get('title') || '')
+  if (previous !== title) await retitleModeQuestionsAndMatches(db, bookId, previous, title, 'history')
+  await bookRef.update({ title, author })
+  return json(200, { ok: true })
+}
+
+async function removeHistoryBook(body) {
+  const bookId = String(body.bookId || '')
+  if (!BOOK_ID.test(bookId)) return json(400, { error: 'That history topic is not on the shelf.' })
+  const db = getDb()
+  const bookRef = db.collection('historyBooks').doc(bookId)
+  const bookSnap = await bookRef.get()
+  if (!bookSnap.exists) return json(200, { ok: true })
+  await bookRef.delete()
+  return json(200, { ok: true })
+}
+
+async function setHistoryBookImage(body) {
+  const bookId = String(body.bookId || '')
+  if (!BOOK_ID.test(bookId)) return json(400, { error: 'That history topic is not on the shelf.' })
+  const image = decodeImagePayload(body.contentType, body.data)
+  if (image.error) return json(400, { error: image.error })
+  const db = getDb()
+  const bookRef = db.collection('historyBooks').doc(bookId)
+  const bookSnap = await bookRef.get()
+  if (!bookSnap.exists) return json(404, { error: 'That history topic is not on the shelf.' })
+  const imageUrl = await uploadCover(bookId, image, { demo: true })
+  await bookRef.update({ imageUrl })
+  return json(200, { ok: true })
+}
+
 export async function handler(event) {
   if (event.httpMethod !== 'POST') return json(405, { error: 'Use POST.' })
   let body
@@ -428,6 +495,9 @@ export async function handler(event) {
     if (body.action === 'createDemoBook') return await createDemoBook(body)
     if (body.action === 'updateDemoBook') return await updateDemoBook(body)
     if (body.action === 'removeDemoBook') return await removeDemoBook(body)
+    if (body.action === 'createHistoryBook') return await createHistoryBook(body)
+    if (body.action === 'updateHistoryBook') return await updateHistoryBook(body)
+    if (body.action === 'removeHistoryBook') return await removeHistoryBook(body)
     if (body.action === 'assignDemoQuestions') return await assignDemoQuestions(body)
     if (body.action === 'importDemoQuestions') return await importDemoQuestions(body, owner.decoded)
     if (body.action === 'importTriviaSheet') return await importTriviaSheet(body, owner.decoded)
@@ -435,6 +505,7 @@ export async function handler(event) {
     if (body.action === 'bookFacts') return await setBookFacts(body)
     if (body.action === 'bookImage') return await setBookImage(body)
     if (body.action === 'demoBookImage') return await setDemoBookImage(body)
+    if (body.action === 'historyBookImage') return await setHistoryBookImage(body)
     return json(400, { error: 'That setting is not available.' })
   } catch (error) {
     const statusCode = error?.statusCode === 400 ? 400 : 500

@@ -1,4 +1,4 @@
-export type Mode = 'demo' | 'live'
+export type Mode = 'demo' | 'live' | 'history'
 export type Difficulty = 'easy' | 'regular' | 'difficult'
 export type BracketName = 'winners' | 'redemption' | 'finals'
 export type BracketStatus = 'winners' | 'redemption' | 'eliminated'
@@ -27,6 +27,15 @@ export interface Book {
 
 /** Separate practice shelf. Demo matches never read live `books` documents. */
 export interface DemoBook {
+  id: string
+  title: string
+  author: string
+  orderIndex: number
+  imageUrl?: string | null
+}
+
+/** History topics (same shape as demo books; author is optional / unused). */
+export interface HistoryTopic {
   id: string
   title: string
   author: string
@@ -94,6 +103,8 @@ export interface PoolQuestion {
   key: string
   text: string
   choices: string[]
+  /** Index of the correct choice in `choices` (used by Chromebooks to advance the two-button UI). */
+  correctIndex: number
 }
 
 export interface RelayAssignment {
@@ -125,6 +136,7 @@ export interface PhaseState {
     assignments: Record<string, RelayAssignment>
     winnerTeamId: string | null
     locked: boolean
+    round: number
   } | null
   boss: {
     pool: PoolQuestion[]
@@ -152,15 +164,21 @@ export interface PhaseState {
     bookTitle: string
     question: PublicQuestion | null
     questionRevealed: boolean
+    /** True once the plot question is revealed and team percents are frozen. */
     lockedA: boolean
     lockedB: boolean
     resolved: boolean
     percentA: number | null
     percentB: number | null
+    votesA: Record<string, number>
+    votesB: Record<string, number>
     correctA: boolean | null
     correctB: boolean | null
     deltaA: number | null
     deltaB: number | null
+    submissionsA: Array<{ playerId: string; playerName: string; text: string; at: number }>
+    submissionsB: Array<{ playerId: string; playerName: string; text: string; at: number }>
+    /** Legacy single-answer fields kept as the newest submission snapshot for older displays. */
     answerTextA: string
     answerTextB: string
     answerAtA: number | null
