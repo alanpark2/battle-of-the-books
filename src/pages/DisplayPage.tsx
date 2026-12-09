@@ -4,11 +4,13 @@ import { Volume2, VolumeX } from 'lucide-react'
 import { BookCover, coverForTitle } from '../components/BookCover.tsx'
 import { BracketBoard } from '../components/BracketBoard.tsx'
 import { Confetti } from '../components/Confetti.tsx'
+import { StreakScore } from '../components/StreakScore.tsx'
 import { bossVillainById } from '../lib/bosses.ts'
 import { booksForMode, shelfNoun, usesTopics } from '../lib/books.ts'
 import { MINIGAME_LABEL } from '../lib/constants.ts'
 import { useCountdown, useDoc, useQuery } from '../lib/hooks.ts'
 import { isMuted, playFanfare, playReveal, playTick, playWheel, resumeAudio, setMuted } from '../lib/sounds.ts'
+import { streakOf } from '../lib/streak.ts'
 import type { Book, DemoBook, HistoryTopic, Match, SessionDoc, Team } from '../types.ts'
 
 export function DisplayPage() {
@@ -138,13 +140,13 @@ function MatchStage({
   return (
     <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-6 py-8">
       <div className="flex items-start justify-between gap-6">
-        <Score name={a} score={match.scoreA} />
+        <StreakScore name={a} score={match.scoreA} streak={streakOf(match, 'A')} />
         <div className="pt-4 text-center">
           <p className="text-xs uppercase tracking-[0.22em] text-gold">Room</p>
           <p className="font-display text-6xl tracking-[0.18em]">{match.roomCode}</p>
           {seconds !== null ? <p className={`mt-2 font-display text-5xl ${seconds <= 5 ? 'text-coral' : ''}`}>{seconds}</p> : null}
         </div>
-        <Score name={b} score={match.scoreB} align="right" />
+        <StreakScore name={b} score={match.scoreB} streak={streakOf(match, 'B')} align="right" />
       </div>
       <div className="flex flex-1 items-center justify-center py-10">
         {phase.act === 1 || (phase.act === 3 && !phase.wager) ? (
@@ -245,15 +247,6 @@ function clockOf(match: Match | null) {
   if (phase.timerEndsAt) return phase.timerEndsAt
   if (phase.minigameStarted) return phase.minigameEndsAt
   return null
-}
-
-function Score({ name, score, align = 'left' }: { name: string; score: number; align?: 'left' | 'right' }) {
-  return (
-    <div className={align === 'right' ? 'text-right' : ''}>
-      <p className="max-w-64 text-lg">{name}</p>
-      <p className="font-display text-7xl">{Math.round(score)}</p>
-    </div>
-  )
 }
 
 function QuestionReveal({ kicker, text, book, imageUrl, answer }: { kicker: string; text: string; book: string | null; imageUrl?: string | null; answer: string | null }) {

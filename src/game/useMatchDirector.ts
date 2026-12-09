@@ -7,6 +7,7 @@ import { ACT2_MS, POINTS, SABOTAGE_MS, SCRAMBLE_MS, SHOT_CLOCK_MS, WAGER_ANSWER_
 import { pickSpread, rapidQuestions, relayAssignments, toPool } from '../lib/pick.ts'
 import { loadSecrets, saveSecrets, type HostSecrets, type PendingHostQuestion } from '../lib/secrets.ts'
 import { emptyPhase } from '../lib/phase.ts'
+import { applySideResult, bumpExclusiveStreak, clearStreaks } from '../lib/streak.ts'
 import { store } from '../lib/store.ts'
 import { majorityPercent, upsertSubmission } from '../lib/wagerVote.ts'
 import type { AnswerDoc, Book, Match, Minigame, Question, SabotageType, Team } from '../types.ts'
@@ -78,6 +79,8 @@ export function useMatchDirector(
   const chainRef = useRef(Promise.resolve())
   const timerRef = useRef<number | null>(null)
   const wagerTimerRef = useRef<number | null>(null)
+  /** True once a side is awarded on the current Act 1/3 question. Skip only clears streaks when false. */
+  const awardedThisQuestionRef = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const [crib, setCrib] = useState('')
   const [preview, setPreview] = useState<HostQuestionPreview | null>(null)
@@ -105,6 +108,7 @@ export function useMatchDirector(
 
   useEffect(() => {
     if (!match) return
+    awardedThisQuestionRef.current = false
     const secrets = loadSecrets(match.id)
     secretsRef.current = secrets
     setCrib(secrets.crib)
@@ -295,6 +299,8 @@ export function useMatchDirector(
       const payload = {
         scoreA: current.scoreA,
         scoreB: current.scoreB,
+        streakA: current.streakA ?? 0,
+        streakB: current.streakB ?? 0,
         phaseState: current.phaseState,
         currentAct: current.currentAct,
         status: current.status,
@@ -353,8 +359,13 @@ export function useMatchDirector(
       secrets.graded = [...secrets.graded, pair]
       remember(secrets)
       edit((next) => {
-        if (answer.teamId === next.teamAId) next.scoreA += POINTS.relay
-        else next.scoreB += POINTS.relay
+        if (answer.teamId === next.teamAId) {
+          next.scoreA += POINTS.relay
+          bumpExclusiveStreak(next, 'A')
+        } else {
+          next.scoreB += POINTS.relay
+          bumpExclusiveStreak(next, 'B')
+        }
         if (next.phaseState.relay) {
           next.phaseState.relay.locked = true
           next.phaseState.relay.winnerTeamId = answer.teamId
@@ -382,8 +393,13 @@ export function useMatchDirector(
       const gain = 100 / count
       edit((next) => {
         const onA = answer.teamId === next.teamAId
-        if (onA) next.scoreA += gain
-        else next.scoreB += gain
+        if (onA) {
+          next.scoreA += gain
+          bumpExclusiveStreak(next, 'A')
+        } else {
+          next.scoreB += gain
+          bumpExclusiveStreak(next, 'B')
+        }
         if (answer.kind === 'boss' && next.phaseState.boss) {
           if (onA) next.phaseState.boss.damageA += gain
           else next.phaseState.boss.damageB += gain
@@ -559,6 +575,7 @@ export function useMatchDirector(
         return
       }
       setError(null)
+      awardedThisQuestionRef.current = false
       const showBook = question.answer.trim().toLowerCase() !== question.bookTitle.trim().toLowerCase()
       const secrets = secretsRef.current
       secrets.pending = null
@@ -576,9 +593,11 @@ export function useMatchDirector(
     award(side: 'A' | 'B', act: 1 | 3) {
       const points = act === 3 ? POINTS.act3 : stealArmed ? POINTS.steal : POINTS.act1
       setStealArmed(false)
+      awardedThisQuestionRef.current = true
       edit((next) => {
         if (side === 'A') next.scoreA += points
         else next.scoreB += points
+        bumpExclusiveStreak(next, side)
         next.phaseState.answerReveal = secretsRef.current.crib
       })
     },
@@ -589,7 +608,10 @@ export function useMatchDirector(
       })
     },
     skip() {
+      const brokeStreak = !awardedThisQuestionRef.current
+      awardedThisQuestionRef.current = false
       edit((next) => {
+        if (brokeStreak) clearStreaks(next)
         next.phaseState.answerReveal = secretsRef.current.crib || next.phaseState.answerReveal
         next.phaseState.question = null
         next.phaseState.timerEndsAt = null
@@ -696,6 +718,7 @@ export function useMatchDirector(
         return
       }
       setError(null)
+      awardedThisQuestionRef.current = false
       const secrets = secretsRef.current
       secrets.pending = null
       secrets.crib = cribFor(question)
@@ -818,6 +841,8 @@ export function useMatchDirector(
         const deltaB = Math.round((baseB * (wager.percentB ?? 0)) / 100)
         next.scoreA = wager.correctA ? baseA + deltaA : Math.max(0, baseA - deltaA)
         next.scoreB = wager.correctB ? baseB + deltaB : Math.max(0, baseB - deltaB)
+        applySideResult(next, 'A', Boolean(wager.correctA))
+        applySideResult(next, 'B', Boolean(wager.correctB))
         wager.deltaA = wager.correctA ? deltaA : -deltaA
         wager.deltaB = wager.correctB ? deltaB : -deltaB
         wager.resolved = true
@@ -875,6 +900,8 @@ export function useMatchDirector(
           roomCode: null,
           scoreA: 0,
           scoreB: 0,
+          streakA: 0,
+          streakB: 0,
           winnerId: null,
           loserId: null,
           connectedPlayers: {},
