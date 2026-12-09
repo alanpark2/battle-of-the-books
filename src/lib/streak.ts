@@ -7,12 +7,31 @@ export function streakOf(match: Pick<Match, 'streakA' | 'streakB'> | null | unde
   return typeof value === 'number' && value > 0 ? value : 0
 }
 
-/** Fire glow starts at 2 in a row; intensity steps climb through 5+. */
+/**
+ * Streak length where the corner blaze hits its size cap (~20% of the screen).
+ * Further correct answers keep the streak count but do not grow the fire.
+ */
+export const FIRE_SIZE_CAP_STREAK = 6
+
+/**
+ * 0 = no fire (streak &lt; 2).
+ * Just-ignited (streak 2) starts ~22% of the corner pocket; climbs to 1 at FIRE_SIZE_CAP_STREAK.
+ */
+export function fireProgress(streak: number): number {
+  if (streak < 2) return 0
+  const span = FIRE_SIZE_CAP_STREAK - 2
+  if (span <= 0) return 1
+  const t = Math.min(1, (streak - 2) / span)
+  return 0.22 + 0.78 * t
+}
+
+/** Discrete fire tier for CSS data attributes (0 = off). */
 export function fireLevel(streak: number): 0 | 1 | 2 | 3 | 4 {
   if (streak < 2) return 0
-  if (streak === 2) return 1
-  if (streak === 3) return 2
-  if (streak === 4) return 3
+  const progress = fireProgress(streak)
+  if (progress < 0.25) return 1
+  if (progress < 0.5) return 2
+  if (progress < 0.75) return 3
   return 4
 }
 
