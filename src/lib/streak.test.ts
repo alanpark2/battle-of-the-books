@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { applySideResult, bumpExclusiveStreak, clearStreaks, fireLevel, streakOf } from './streak.ts'
+import {
+  FIRE_SIZE_CAP_STREAK,
+  applySideResult,
+  bumpExclusiveStreak,
+  clearStreaks,
+  fireLevel,
+  fireProgress,
+  streakOf,
+} from './streak.ts'
 import type { Match } from '../types.ts'
 
 function stub(partial: Partial<Match> = {}): Match {
@@ -41,6 +49,7 @@ describe('streak helpers', () => {
     delete (match as { streakA?: number }).streakA
     expect(streakOf(match, 'A')).toBe(0)
     expect(fireLevel(0)).toBe(0)
+    expect(fireProgress(0)).toBe(0)
   })
 
   it('bumps one side and clears the other', () => {
@@ -61,12 +70,14 @@ describe('streak helpers', () => {
     expect(match.streakB).toBe(0)
   })
 
-  it('maps streak length to fire intensity', () => {
-    expect(fireLevel(1)).toBe(0)
+  it('grows fire progress from streak 2 to the size cap, then plateaus', () => {
+    expect(fireProgress(1)).toBe(0)
+    expect(fireProgress(2)).toBeCloseTo(0.22, 5)
+    expect(fireProgress(3)).toBeGreaterThan(fireProgress(2))
+    expect(fireProgress(FIRE_SIZE_CAP_STREAK)).toBe(1)
+    expect(fireProgress(FIRE_SIZE_CAP_STREAK + 4)).toBe(1)
     expect(fireLevel(2)).toBe(1)
-    expect(fireLevel(3)).toBe(2)
-    expect(fireLevel(4)).toBe(3)
-    expect(fireLevel(9)).toBe(4)
+    expect(fireLevel(FIRE_SIZE_CAP_STREAK)).toBe(4)
   })
 
   it('clears both streaks', () => {

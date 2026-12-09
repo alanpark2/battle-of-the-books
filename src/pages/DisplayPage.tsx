@@ -139,14 +139,29 @@ function MatchStage({
   const relayLabel = topicish ? `${noun[0].toUpperCase()}${noun.slice(1)} Relay` : 'Book Relay'
   return (
     <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-6 py-8">
-      <div className="flex items-start justify-between gap-6">
-        <StreakScore name={a} score={match.scoreA} streak={streakOf(match, 'A')} />
-        <div className="pt-4 text-center">
+      <div className="relative z-10 flex items-start justify-between gap-4">
+        <div className="w-[min(20vw,22vh)] shrink-0">
+          <StreakScore
+            name={a}
+            score={match.scoreA}
+            streak={streakOf(match, 'A')}
+            leading={Math.round(match.scoreA) > Math.round(match.scoreB)}
+          />
+        </div>
+        <div className="z-20 pt-4 text-center">
           <p className="text-xs uppercase tracking-[0.22em] text-gold">Room</p>
           <p className="font-display text-6xl tracking-[0.18em]">{match.roomCode}</p>
           {seconds !== null ? <p className={`mt-2 font-display text-5xl ${seconds <= 5 ? 'text-coral' : ''}`}>{seconds}</p> : null}
         </div>
-        <StreakScore name={b} score={match.scoreB} streak={streakOf(match, 'B')} align="right" />
+        <div className="w-[min(20vw,22vh)] shrink-0">
+          <StreakScore
+            name={b}
+            score={match.scoreB}
+            streak={streakOf(match, 'B')}
+            leading={Math.round(match.scoreB) > Math.round(match.scoreA)}
+            align="right"
+          />
+        </div>
       </div>
       <div className="flex flex-1 items-center justify-center py-10">
         {phase.act === 1 || (phase.act === 3 && !phase.wager) ? (
