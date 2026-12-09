@@ -39,6 +39,16 @@ describe('triviaSheet', () => {
     expect(parsed.rows[0].bookId).toBe('hist-civil')
   })
 
+  it('accepts new history topics and medium difficulty from a blank shelf', () => {
+    const csv =
+      'question,answer,difficulty,topic\nWhat is an igloo?,A snow house,Easy,Arctic\nWhy build tunnels?,Warmth,Medium,Arctic\n'
+    const parsed = parseTriviaSheetCsv(csv, 'history', [])
+    expect(parsed.error).toBeUndefined()
+    expect(parsed.rows).toHaveLength(2)
+    expect(parsed.rows[0]).toMatchObject({ bookId: '', bookTitle: 'Arctic', difficulty: 'easy' })
+    expect(parsed.rows[1].difficulty).toBe('regular')
+  })
+
   it('resolves live books by title and rejects unknown titles', () => {
     const ok = parseTriviaSheetCsv(
       'question,answer,difficulty,book\nWho is Auggie?,August Pullman,regular,Wonder\n',

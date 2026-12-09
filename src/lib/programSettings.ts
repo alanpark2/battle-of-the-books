@@ -227,7 +227,7 @@ export async function importDemoQuestions(bookId: string, rows: ParsedDemoQuesti
     if (!book) throw new Error('Add that book to the demo shelf before importing questions.')
     bookTitle = book.title
   }
-  return importTriviaSheetRows(
+  const result = await importTriviaSheetRows(
     'demo',
     rows.map((row) => ({
       ...row,
@@ -235,24 +235,61 @@ export async function importDemoQuestions(bookId: string, rows: ParsedDemoQuesti
       bookTitle,
     })),
   )
+  return result.created
+}
+
+export type TriviaImportResult = {
+  created: number
+  topicsCreated: number
+}
+
+/** Create any missing history topics named in the sheet, then rewrite row bookIds. */
+async function ensureHistoryTopicsForRows(rows: ParsedTriviaSheetRow[]): Promise<{ rows: ParsedTriviaSheetRow[]; topicsCreated: number }> {
+  const existing = await store.list<HistoryTopic>('historyBooks')
+  const byLower = new Map(existing.map((topic) => [topic.title.trim().toLowerCase(), topic]))
+  let topicsCreated = 0
+  const titles = [...new Set(rows.map((row) => row.bookTitle.trim()).filter(Boolean))]
+  for (const title of titles) {
+    const key = title.toLowerCase()
+    if (byLower.has(key)) continue
+    const id = await createHistoryTopic({ title })
+    byLower.set(key, { id, title, author: '', orderIndex: 0, imageUrl: null })
+    topicsCreated += 1
+  }
+  const nextRows = rows.map((row) => {
+    const topic = byLower.get(row.bookTitle.trim().toLowerCase())
+    if (!topic) throw new Error(`Could not create or find history topic “${row.bookTitle}”.`)
+    return { ...row, bookId: topic.id, bookTitle: topic.title }
+  })
+  return { rows: nextRows, topicsCreated }
 }
 
 /** Owner spreadsheet import for demo, history, or live trivia (additive; never overwrites). */
-export async function importTriviaSheetRows(mode: Mode, rows: ParsedTriviaSheetRow[]) {
-  if (!rows.length) return 0
+export async function importTriviaSheetRows(mode: Mode, rows: ParsedTriviaSheetRow[]): Promise<TriviaImportResult> {
+  if (!rows.length) return { created: 0, topicsCreated: 0 }
   const now = Date.now()
   const authorName = mode === 'live' ? 'Live bank' : mode === 'history' ? 'History bank' : 'Demo bank'
+  let prepared = rows
+  let topicsCreated = 0
+  if (mode === 'history') {
+    const ensured = await ensureHistoryTopicsForRows(rows)
+    prepared = ensured.rows
+    topicsCreated = ensured.topicsCreated
+  }
   if (store.kind === 'firebase') {
     const payload = await postAdmin({
       action: 'importTriviaSheet',
       mode,
       authorName,
-      questions: rows,
+      questions: prepared,
     })
-    return typeof payload.created === 'number' ? payload.created : rows.length
+    return {
+      created: typeof payload.created === 'number' ? payload.created : prepared.length,
+      topicsCreated,
+    }
   }
   const liveDelta = new Map<string, number>()
-  for (const row of rows) {
+  for (const row of prepared) {
     if (mode === 'demo' && row.bookId !== 'general-trivia') {
       const book = await store.getDoc<DemoBook>('demoBooks', row.bookId)
       if (!book) throw new Error('Add that topic to the demo shelf before importing questions.')
@@ -287,7 +324,7 @@ export async function importTriviaSheetRows(mode: Mode, rows: ParsedTriviaSheetR
     if (!book) continue
     await store.patch('books', bookId, { questionCount: Math.max(0, (book.questionCount || 0) + delta) })
   }
-  return rows.length
+  return { created: prepared.length, topicsCreated }
 }
 
 export async function createHistoryTopic(input: { title: string }) {

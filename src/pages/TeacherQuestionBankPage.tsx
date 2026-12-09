@@ -192,9 +192,13 @@ function Bank() {
       const text = await file.text()
       const parsed = parseTriviaSheetCsv(text, mode, shelf)
       if (parsed.error) throw new Error(parsed.error)
-      const created = await importTriviaSheetRows(mode, parsed.rows)
+      const result = await importTriviaSheetRows(mode, parsed.rows)
+      const topicNote =
+        mode === 'history' && result.topicsCreated > 0
+          ? ` Created ${result.topicsCreated} new topic${result.topicsCreated === 1 ? '' : 's'}.`
+          : ''
       setMessage(
-        `Added ${created} ${mode} question${created === 1 ? '' : 's'} from “${file.name}”. Existing questions were left alone.`,
+        `Added ${result.created} ${mode} question${result.created === 1 ? '' : 's'} from “${file.name}”.${topicNote} Existing questions were left alone.`,
       )
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'That spreadsheet could not be imported.')
@@ -268,7 +272,8 @@ function Bank() {
           />
           {historyTopics.length === 0 ? (
             <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">
-              No history topics yet. Open <Link className="underline-offset-4 hover:underline" to="/teachers/settings">Settings</Link> and add topics, then download the History CSV template.
+              No history topics yet. Upload a History CSV above (topics are created from the sheet), or add topics in{' '}
+              <Link className="underline-offset-4 hover:underline" to="/teachers/settings">Settings</Link> for covers.
             </p>
           ) : (
             historyTopics.map((topic) => {
@@ -719,7 +724,7 @@ function TriviaSheetPanel({
   const shelfHint = isDemo
     ? ' (a demo shelf title, or General Trivia).'
     : isHistory
-      ? ' (exact title from the history topic shelf).'
+      ? ' (topic titles — new topics are created automatically from the CSV).'
       : ' (exact title from the live 22-book shelf).'
   const uploadLabel = isDemo ? 'Upload demo CSV' : isHistory ? 'Upload history CSV' : 'Upload live CSV'
   return (
@@ -729,7 +734,7 @@ function TriviaSheetPanel({
         <p className="mt-1 text-sm text-ink/70">
           Download the CSV template, open it in Google Sheets (File → Import → Upload), fill in
           {' '}<code className="text-xs">question</code>, <code className="text-xs">answer</code>,
-          {' '}<code className="text-xs">difficulty</code> (easy / regular / difficult), and
+          {' '}<code className="text-xs">difficulty</code> (easy / regular/medium / difficult), and
           {' '}<code className="text-xs">{shelfColumn}</code>
           {shelfHint}
           {' '}Export as CSV and upload here. New rows are added only — nothing already in the bank is overwritten.
@@ -742,7 +747,7 @@ function TriviaSheetPanel({
         <Button
           type="button"
           className="h-11"
-          disabled={uploading || ((isHistory || mode === 'live') && books.length === 0)}
+          disabled={uploading || (mode === 'live' && books.length === 0)}
           onClick={() => inputRef.current?.click()}
         >
           {uploading ? 'Uploading…' : uploadLabel}
@@ -759,8 +764,11 @@ function TriviaSheetPanel({
           }}
         />
       </div>
-      {!isDemo && books.length === 0 ? (
+      {mode === 'live' && books.length === 0 ? (
         <p className="text-sm text-ink/70">The live shelf is still loading, so live uploads are paused.</p>
+      ) : null}
+      {isHistory && books.length === 0 ? (
+        <p className="text-sm text-ink/70">No topics yet — upload a CSV and topics will be created from the topic column.</p>
       ) : null}
     </section>
   )

@@ -25,6 +25,8 @@ function clean(value: string) {
 
 function asDifficulty(value: string): Difficulty | null {
   const key = clean(value).toLowerCase()
+  if (key === 'medium' || key === 'normal') return 'regular'
+  if (key === 'hard') return 'difficult'
   return DIFFICULTIES.has(key) ? (key as Difficulty) : null
 }
 
@@ -102,7 +104,7 @@ function resolveBook(
   const value = clean(raw)
   if (!value) {
     if (mode === 'demo') return { bookId: 'general-trivia', bookTitle: 'General Trivia' }
-    if (mode === 'history') return { error: 'History rows need a topic title from the history shelf.' }
+    if (mode === 'history') return { error: 'History rows need a topic title in the topic column.' }
     return { error: 'Live rows need a book title or id from the tournament shelf.' }
   }
   if (mode === 'demo' && /^(general[-\s]?trivia|general)$/i.test(value)) {
@@ -126,7 +128,8 @@ function resolveBook(
     return { error: `No demo topic matches “${value}”. Use a demo shelf title, or General Trivia.` }
   }
   if (mode === 'history') {
-    return { error: `No history topic matches “${value}”. Add it in Settings, then use that exact title.` }
+    // Unknown topics are created during import from the CSV titles.
+    return { bookId: '', bookTitle: value }
   }
   return { error: `No live book matches “${value}”. Use an exact title from the 22-book shelf.` }
 }
@@ -165,7 +168,7 @@ export function triviaSheetTemplateCsv(mode: Mode, books: TriviaSheetBook[]) {
     ].join(','))
   } else if (mode === 'history') {
     rows.push([
-      csvEscape('Replace these sample rows with your questions. Difficulty must be easy, regular, or difficult. Topic must match a history shelf title.'),
+      csvEscape('Replace these sample rows with your questions. Difficulty may be easy, regular/medium, or difficult. New topic titles are added to the history shelf automatically.'),
       csvEscape('Sample answer'),
       'regular',
       csvEscape(bookLabel),
