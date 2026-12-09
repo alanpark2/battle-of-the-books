@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BookCover, coverForTitle } from '../components/BookCover.tsx'
 import { BracketBoard } from '../components/BracketBoard.tsx'
+import { HostStreakScores } from '../components/StreakScore.tsx'
 import { TeacherGate } from '../components/TeacherGate.tsx'
 import { useMatchDirector } from '../game/useMatchDirector.ts'
 import { generateDoubleElim } from '../lib/bracket.ts'
@@ -147,6 +148,8 @@ function Console() {
       teamBName: teamB?.name ?? null,
       scoreA: 0,
       scoreB: 0,
+      streakA: 0,
+      streakB: 0,
       winnerId: null,
       loserId: null,
       currentAct: 1,
@@ -282,7 +285,7 @@ function Console() {
             <div>
               <p className="text-xs uppercase tracking-[0.16em] text-ink/50">{active.label} · Act {active.phaseState.act}</p>
               <h2 className="font-display text-4xl">{active.teamAName} vs {active.teamBName}</h2>
-              <p className="font-display text-5xl">{Math.round(active.scoreA)} <span className="text-ink/30">–</span> {Math.round(active.scoreB)}</p>
+              <HostStreakScores match={active} />
             </div>
             <div className="text-right">
               <p className="text-xs uppercase tracking-[0.16em]">Room</p>

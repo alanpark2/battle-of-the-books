@@ -63,6 +63,8 @@ function blankMatch(input: {
     teamBName: null,
     scoreA: 0,
     scoreB: 0,
+    streakA: 0,
+    streakB: 0,
     status: 'pending',
     currentAct: 1,
     phaseState: emptyPhase(),

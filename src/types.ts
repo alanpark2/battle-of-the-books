@@ -210,6 +210,10 @@ export interface Match {
   teamBName: string | null
   scoreA: number
   scoreB: number
+  /** Consecutive correct answers for team A; fire glow starts at 2. */
+  streakA: number
+  /** Consecutive correct answers for team B; fire glow starts at 2. */
+  streakB: number
   status: MatchStatus
   currentAct: 1 | 2 | 3
   phaseState: PhaseState
