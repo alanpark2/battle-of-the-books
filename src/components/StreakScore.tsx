@@ -2,7 +2,7 @@ import { motion } from 'framer-motion'
 import { fireLevel, streakOf } from '../lib/streak.ts'
 import type { Match } from '../types.ts'
 
-const SCALE = [1, 1.06, 1.12, 1.2, 1.3] as const
+const SCALE = [1, 1.04, 1.08, 1.12, 1.16] as const
 
 export function StreakScore({
   name,

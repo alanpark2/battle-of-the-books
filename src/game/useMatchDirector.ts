@@ -79,6 +79,8 @@ export function useMatchDirector(
   const chainRef = useRef(Promise.resolve())
   const timerRef = useRef<number | null>(null)
   const wagerTimerRef = useRef<number | null>(null)
+  /** True once a side is awarded on the current Act 1/3 question. Skip only clears streaks when false. */
+  const awardedThisQuestionRef = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const [crib, setCrib] = useState('')
   const [preview, setPreview] = useState<HostQuestionPreview | null>(null)
@@ -106,6 +108,7 @@ export function useMatchDirector(
 
   useEffect(() => {
     if (!match) return
+    awardedThisQuestionRef.current = false
     const secrets = loadSecrets(match.id)
     secretsRef.current = secrets
     setCrib(secrets.crib)
@@ -572,6 +575,7 @@ export function useMatchDirector(
         return
       }
       setError(null)
+      awardedThisQuestionRef.current = false
       const showBook = question.answer.trim().toLowerCase() !== question.bookTitle.trim().toLowerCase()
       const secrets = secretsRef.current
       secrets.pending = null
@@ -589,6 +593,7 @@ export function useMatchDirector(
     award(side: 'A' | 'B', act: 1 | 3) {
       const points = act === 3 ? POINTS.act3 : stealArmed ? POINTS.steal : POINTS.act1
       setStealArmed(false)
+      awardedThisQuestionRef.current = true
       edit((next) => {
         if (side === 'A') next.scoreA += points
         else next.scoreB += points
@@ -603,8 +608,10 @@ export function useMatchDirector(
       })
     },
     skip() {
+      const brokeStreak = !awardedThisQuestionRef.current
+      awardedThisQuestionRef.current = false
       edit((next) => {
-        clearStreaks(next)
+        if (brokeStreak) clearStreaks(next)
         next.phaseState.answerReveal = secretsRef.current.crib || next.phaseState.answerReveal
         next.phaseState.question = null
         next.phaseState.timerEndsAt = null
@@ -711,6 +718,7 @@ export function useMatchDirector(
         return
       }
       setError(null)
+      awardedThisQuestionRef.current = false
       const secrets = secretsRef.current
       secrets.pending = null
       secrets.crib = cribFor(question)
