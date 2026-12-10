@@ -15,3 +15,39 @@ export function bossHitDamage(teamSize: number, maxHp = BOSS_MAX_HP, hitPercent 
   const count = Math.max(1, Math.floor(teamSize) || 1)
   return maxHp * (hitPercent / 100) / count
 }
+
+/** How long the punch sprite stays up after a successful hit. */
+export const FIGHTER_PUNCH_MS = 400
+
+/** How long the self-kick sprite stays up after a misfire. */
+export const FIGHTER_KICK_MS = 450
+
+export type FighterPose = 'idle' | 'punch' | 'kick'
+
+export type FighterHitCue = {
+  at: number
+  kind?: 'hit' | 'miss'
+  targetSide?: 'A' | 'B'
+}
+
+/**
+ * Pick the projector sprite for one side from the latest hit ticker cue.
+ * Hit → attacker punches. Miss → the side that hurt itself self-kicks.
+ */
+export function fighterPoseForSide(
+  side: 'A' | 'B',
+  latest: FighterHitCue | null | undefined,
+  now: number,
+  punchMs = FIGHTER_PUNCH_MS,
+  kickMs = FIGHTER_KICK_MS,
+): FighterPose {
+  if (!latest?.kind || !latest.targetSide) return 'idle'
+  const age = now - latest.at
+  if (latest.kind === 'hit') {
+    const attacker: 'A' | 'B' = latest.targetSide === 'A' ? 'B' : 'A'
+    if (attacker === side && age < punchMs) return 'punch'
+    return 'idle'
+  }
+  if (latest.kind === 'miss' && latest.targetSide === side && age < kickMs) return 'kick'
+  return 'idle'
+}
