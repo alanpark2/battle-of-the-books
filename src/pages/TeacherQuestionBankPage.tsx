@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { BookCover } from '../components/BookCover.tsx'
 import { TeacherGate } from '../components/TeacherGate.tsx'
+import { TestTriviaNav } from '../components/TestTriviaNav.tsx'
 import { useAuth } from '../lib/auth.tsx'
 import { parseDemoQuestionBank } from '../lib/demoQuestionImport.ts'
 import { useQuery } from '../lib/hooks.ts'
@@ -100,10 +101,10 @@ function Bank() {
   if (!canOpenProgramSettings(auth.user.email, firebaseConfigured)) {
     return (
       <div className="max-w-xl space-y-3">
-        <Link to="/teachers" className="text-sm underline-offset-4 hover:underline">All 22 books</Link>
+        <Link to="/test-trivia" className="text-sm underline-offset-4 hover:underline">Test trivia</Link>
         <h1 className="font-display text-4xl">Question bank stays with the program owner</h1>
         <p className="text-ink/75">
-          This Google account can claim a book and write questions. Reviewing every submitted question is reserved for the owner account.
+          This Google account can claim a book and write questions under Adult readers. Bulk Demo/History/Live review stays on the owner account in Test trivia.
         </p>
       </div>
     )
@@ -328,13 +329,15 @@ function Bank() {
   return (
     <div className="space-y-8">
       <div>
-        <Link to="/teachers" className="text-sm underline-offset-4 hover:underline">All 22 books</Link>
-        <p className="mt-3 text-sm uppercase tracking-[0.18em] text-teal">Program owner</p>
+        <p className="text-sm uppercase tracking-[0.18em] text-teal">Test trivia</p>
         <h1 className="font-display text-5xl">Question bank</h1>
         <p className="mt-2 max-w-2xl text-ink/75">
-          Live tournament questions stay on the live shelf. Demo and History questions are assigned onto their own topic shelves.
+          Live tournament questions stay on the live shelf. Demo and History questions are assigned onto their own topic shelves. Use CSV or paste here — there is no separate public submit form.
         </p>
-        <p className="mt-2 text-sm text-ink/60">
+        <div className="mt-4">
+          <TestTriviaNav />
+        </div>
+        <p className="mt-3 text-sm text-ink/60">
           {questions.loading || demoBooksQuery.loading || historyTopicsQuery.loading
             ? 'Loading questions…'
             : `${liveQuestions.length} live · ${demoQuestions.length} demo · ${historyQuestions.length} history · ${historyTopics.length} history topic${historyTopics.length === 1 ? '' : 's'}`}
@@ -364,7 +367,7 @@ function Bank() {
           {historyTopics.length === 0 ? (
             <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">
               No history topics yet. Upload a History CSV above (topics are created from the sheet), or add topics in{' '}
-              <Link className="underline-offset-4 hover:underline" to="/teachers/settings">Settings</Link> for covers.
+              <Link className="underline-offset-4 hover:underline" to="/test-trivia/settings">Settings</Link> for covers.
             </p>
           ) : (
             <>
@@ -471,7 +474,7 @@ function Bank() {
 
           {demoBooks.length === 0 ? (
             <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">
-              No demo books yet. Open <Link className="underline-offset-4 hover:underline" to="/teachers/settings">Settings</Link> and add books to the demo shelf.
+              No demo books yet. Open <Link className="underline-offset-4 hover:underline" to="/test-trivia/settings">Settings</Link> and add books to the demo shelf.
             </p>
           ) : (
             <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-ink/10 bg-white p-4">

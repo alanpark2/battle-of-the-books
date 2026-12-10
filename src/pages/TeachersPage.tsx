@@ -13,8 +13,7 @@ import { useAuth } from '../lib/auth.tsx'
 import { QUESTION_GOAL, READER_GOAL } from '../lib/constants.ts'
 import { useQuery } from '../lib/hooks.ts'
 import { last10 } from '../lib/phone.ts'
-import { canOpenProgramSettings } from '../lib/programSettings.ts'
-import { firebaseConfigured, store } from '../lib/store.ts'
+import { store } from '../lib/store.ts'
 import { useEnsureShelf } from '../lib/useEnsureShelf.ts'
 import type { Book, Question, Weekday } from '../types.ts'
 
@@ -115,16 +114,6 @@ function Portal() {
           <h1 className="font-display text-5xl">Which book are you reading?</h1>
         </div>
         <div className="rounded-2xl border border-ink/10 bg-white px-4 py-3 text-sm">
-          {canOpenProgramSettings(auth.user.email, firebaseConfigured) ? (
-            <div className="mb-3 flex gap-2">
-              <Button asChild variant="outline" className="h-10 flex-1">
-                <Link to="/teachers/settings">Settings</Link>
-              </Button>
-              <Button asChild variant="outline" className="h-10 flex-1">
-                <Link to="/teachers/question-bank">Question bank</Link>
-              </Button>
-            </div>
-          ) : null}
           <p className="font-semibold">Would you like to be reminded?</p>
           <p className="mt-1">Weekly SMS reminders: {teacher.smsOptIn ? 'ON' : 'OFF'}</p>
           <Button className="mt-2" variant={teacher.smsOptIn ? 'default' : 'outline'} onClick={() => void toggleSms(!teacher.smsOptIn)}>
