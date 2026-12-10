@@ -340,7 +340,13 @@ function HistoryTopicSettingsRow({ topic }: { topic: HistoryTopic }) {
   }
 
   async function remove() {
-    if (!window.confirm(`Remove “${topic.title}” from the history shelf?`)) return
+    if (
+      !window.confirm(
+        `Remove “${topic.title}” and all of its history questions?\n\nYou can re-upload a revised CSV afterward to replace them.`,
+      )
+    ) {
+      return
+    }
     setState('saving')
     setError(null)
     try {
