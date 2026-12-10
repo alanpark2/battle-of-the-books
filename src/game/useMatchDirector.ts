@@ -14,7 +14,13 @@ import {
   SHOT_CLOCK_MS,
   WAGER_ANSWER_MS,
 } from '../lib/constants.ts'
-import { minigameMarksQuestionsUsed, pickSpread, rapidQuestions, relayAssignments, toPool } from '../lib/pick.ts'
+import {
+  buildChromebookRapidPool,
+  chromebookRapidShortageMessage,
+  minigameMarksQuestionsUsed,
+  pickSpread,
+  relayAssignments,
+} from '../lib/pick.ts'
 import { loadSecrets, saveSecrets, type HostSecrets, type PendingHostQuestion } from '../lib/secrets.ts'
 import { emptyPhase } from '../lib/phase.ts'
 import { applySideResult, bumpExclusiveStreak, clearStreaks } from '../lib/streak.ts'
@@ -819,10 +825,10 @@ export function useMatchDirector(
         if (!dealRelayPrompt()) return
         return
       }
-      const questions = pickSpread(rapidQuestions(bankRef.current), 12, { exclude: excludeSet() })
-      const built = toPool(questions, bankRef.current)
+      // Chromebook-only: draw from the full short-answer bank, including Act 1 usedIds.
+      const built = buildChromebookRapidPool(bankRef.current, 12)
       if (built.pool.length < 4) {
-        setError('This round needs at least 4 unused answers of 65 characters or fewer, plus other answers to use as choices.')
+        setError(chromebookRapidShortageMessage(bankRef.current))
         return
       }
       const secrets = secretsRef.current
@@ -833,7 +839,9 @@ export function useMatchDirector(
       // Boss / Plot Twist: minigameMarksQuestionsUsed is false — do not consume into usedIds.
       if (minigameMarksQuestionsUsed(result)) {
         const served = new Set(built.pool.map((item) => item.key.slice(0, item.key.lastIndexOf('#'))))
-        void consume(questions.filter((question) => served.has(question.id)))
+        void consume(
+          bankRef.current.filter((question) => served.has(question.id)),
+        )
       }
       edit((next) => {
         next.phaseState.minigame = result

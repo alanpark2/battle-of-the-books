@@ -5,6 +5,8 @@ import { RAPID_ANSWER_MAX } from './constants.ts'
 import {
   answerChoices,
   bookChoices,
+  buildChromebookRapidPool,
+  chromebookRapidShortageMessage,
   minigameMarksQuestionsUsed,
   pickSpread,
   rapidQuestions,
@@ -30,6 +32,39 @@ describe('question picking', () => {
     for (let index = 1; index < picked.length; index += 1) {
       expect(picked[index].bookId).not.toBe(picked[index - 1].bookId)
     }
+  })
+
+  it('skips used questions by default but includeUsed reopens the full bank', () => {
+    const bank = DEMO_QUESTIONS.slice(0, 12).map((question, index) => ({
+      ...question,
+      usedInTournament: index < 10,
+    }))
+    expect(pickSpread(bank, 5)).toHaveLength(2)
+    const reused = pickSpread(bank, 5, { includeUsed: true })
+    expect(reused).toHaveLength(5)
+    expect(reused.some((question) => question.usedInTournament)).toBe(true)
+  })
+
+  it('builds Chromebook rapid pools from Act 1 used questions', () => {
+    const bank = DEMO_QUESTIONS.map((question) => ({ ...question, usedInTournament: true }))
+    const exclude = new Set(bank.map((question) => question.id))
+    expect(pickSpread(rapidQuestions(bank), 12, { exclude })).toHaveLength(0)
+    const built = buildChromebookRapidPool(bank, 12, () => 0)
+    expect(built.candidateCount).toBeGreaterThanOrEqual(4)
+    expect(built.pool.length).toBeGreaterThanOrEqual(4)
+    expect(built.pool.every((item) => item.choices.length === 4)).toBe(true)
+  })
+
+  it('explains a real short-answer shortage for the host', () => {
+    const thin = [
+      sample('1', 'holes', 'A'),
+      sample('2', 'wonder', 'B'),
+      sample('3', 'hatchet', 'C'),
+    ]
+    const message = chromebookRapidShortageMessage(thin)
+    expect(message).toContain(String(RAPID_ANSWER_MAX))
+    expect(message).toMatch(/Add more short answers/i)
+    expect(message).not.toMatch(/unused/i)
   })
 
   it('gives the correct book to exactly one teammate', () => {

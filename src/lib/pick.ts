@@ -15,10 +15,20 @@ export function shuffle<T>(items: T[], rand: () => number = Math.random): T[] {
 export function pickSpread(
   bank: Question[],
   count: number,
-  options?: { difficulty?: Difficulty; plotOnly?: boolean; exclude?: Set<string> },
+  options?: {
+    difficulty?: Difficulty
+    plotOnly?: boolean
+    exclude?: Set<string>
+    /** When true, ignore usedInTournament (Chromebook minigames reuse the full bank). */
+    includeUsed?: boolean
+  },
 ): Question[] {
   const exclude = options?.exclude ?? new Set<string>()
-  let pool = bank.filter((question) => !question.usedInTournament && !exclude.has(question.id))
+  let pool = bank.filter((question) => {
+    if (exclude.has(question.id)) return false
+    if (!options?.includeUsed && question.usedInTournament) return false
+    return true
+  })
   if (options?.difficulty) {
     const narrowed = pool.filter((question) => question.difficulty === options.difficulty)
     if (narrowed.length >= Math.min(count, narrowed.length) && narrowed.length > 0) {
@@ -146,6 +156,36 @@ export function rapidQuestions(bank: Question[]) {
  */
 export function minigameMarksQuestionsUsed(minigame: 'relay' | 'boss' | 'sabotage') {
   return minigame === 'relay'
+}
+
+/** Host guidance when Chromebook rapid pools cannot be built from the bank. */
+export function chromebookRapidShortageMessage(bank: Question[]): string {
+  const shortAnswers = bank.filter((question) => usableAnswer(question.answer)).length
+  const usable = rapidQuestions(bank).length
+  if (usable >= 4) {
+    return `Could not build this Chromebook minigame pool. Need at least 4 short answers (≤${RAPID_ANSWER_MAX} characters) that each have 3 other short answers for choices.`
+  }
+  return (
+    `Boss Rush / Plot Twist need at least 4 answers of ${RAPID_ANSWER_MAX} characters or fewer, ` +
+    `each with 3 other short answers for multiple-choice buttons. ` +
+    `This bank has ${shortAnswers} short answer(s) and ${usable} that can form choices. ` +
+    `Add more short answers (especially several per book).`
+  )
+}
+
+/**
+ * Build Boss Rush / Plot Twist pools from the full rapid bank, including questions
+ * already used in Act 1. Does not consult usedIds / usedInTournament.
+ */
+export function buildChromebookRapidPool(
+  bank: Question[],
+  count: number,
+  rand: () => number = Math.random,
+): { pool: PoolQuestion[]; keys: Record<string, number>; candidateCount: number } {
+  const candidates = rapidQuestions(bank)
+  const questions = pickSpread(candidates, count, { includeUsed: true })
+  const built = toPool(questions, bank, rand)
+  return { ...built, candidateCount: candidates.length }
 }
 
 export function toPool(
