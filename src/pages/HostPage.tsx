@@ -590,12 +590,12 @@ function Console() {
           <TabsContent value="books" className="space-y-3">
             {mode === 'demo' ? (
               <p className="text-sm text-ink/70">
-                Demo topics come from the separate demo shelf in <Link className="underline-offset-4 hover:underline" to="/teachers/settings">Settings</Link>. They are not linked to the live tournament list.
+                Demo topics come from the separate demo shelf in <Link className="underline-offset-4 hover:underline" to="/test-trivia/settings">Test trivia → Settings</Link>. They are not linked to the live tournament list.
               </p>
             ) : null}
             {mode === 'history' ? (
               <p className="text-sm text-ink/70">
-                History topics are managed in <Link className="underline-offset-4 hover:underline" to="/teachers/settings">Settings</Link>. Upload covers there, then load questions from the History CSV template in the question bank.
+                History topics are managed in <Link className="underline-offset-4 hover:underline" to="/test-trivia/settings">Test trivia → Settings</Link>. Upload covers there, then load questions from the History CSV template in the question bank.
               </p>
             ) : null}
             {(mode === 'demo' || mode === 'history') && shelf.length === 0 ? (

@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { BookCover } from '../components/BookCover.tsx'
 import { TeacherGate } from '../components/TeacherGate.tsx'
+import { TestTriviaNav } from '../components/TestTriviaNav.tsx'
 import { useAuth } from '../lib/auth.tsx'
 import { useQuery } from '../lib/hooks.ts'
 import { readPageCount } from '../lib/books.ts'
@@ -63,10 +64,10 @@ function Settings() {
   if (!canOpenProgramSettings(auth.user.email, firebaseConfigured)) {
     return (
       <div className="max-w-xl space-y-3">
-        <Link to="/teachers" className="text-sm underline-offset-4 hover:underline">All 22 books</Link>
+        <Link to="/test-trivia" className="text-sm underline-offset-4 hover:underline">Test trivia</Link>
         <h1 className="font-display text-4xl">Settings stay with the program owner</h1>
         <p className="text-ink/75">
-          This Google account can claim a book and write questions. Titles, page counts, genres, and covers are changed from the owner account.
+          This Google account can claim a book and write questions under Adult readers. Titles, shelves, and covers are changed from the owner account in Test trivia.
         </p>
       </div>
     )
@@ -92,12 +93,14 @@ function Settings() {
   return (
     <div className="space-y-10">
       <div>
-        <Link to="/teachers" className="text-sm underline-offset-4 hover:underline">All 22 books</Link>
-        <p className="mt-3 text-sm uppercase tracking-[0.18em] text-teal">Program owner</p>
+        <p className="text-sm uppercase tracking-[0.18em] text-teal">Test trivia</p>
         <h1 className="font-display text-5xl">Settings</h1>
         <p className="mt-3 max-w-2xl text-lg text-ink/75">
-          See who has signed in, manage this year’s live shelf, keep a demo topic shelf for practice, and build a history topic shelf for History mode.
+          Adult roster, this year’s live shelf, Demo topics for practice, and History topics for class-period brackets.
         </p>
+        <div className="mt-4">
+          <TestTriviaNav />
+        </div>
       </div>
 
       <AdultRoster />

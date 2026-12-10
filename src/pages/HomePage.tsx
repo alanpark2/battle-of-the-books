@@ -5,9 +5,11 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useAuth } from '../lib/auth.tsx'
 import { useQuery } from '../lib/hooks.ts'
+import { canOpenProgramSettings } from '../lib/programSettings.ts'
 import { useStudentSession } from '../lib/studentSession.tsx'
-import { store } from '../lib/store.ts'
+import { firebaseConfigured, store } from '../lib/store.ts'
 import type { Mode, Team } from '../types.ts'
 
 export function HomePage() {
@@ -19,6 +21,8 @@ export function HomePage() {
   const [saving, setSaving] = useState(false)
   const teams = useQuery<Team>('teams', [{ field: 'mode', value: mode }])
   const student = useStudentSession()
+  const auth = useAuth()
+  const showTestTrivia = auth.ready && canOpenProgramSettings(auth.user?.email, firebaseConfigured)
 
   function updateMember(index: number, value: string) {
     setMembers((current) => current.map((member, memberIndex) => (memberIndex === index ? value : member)))
@@ -72,17 +76,19 @@ export function HomePage() {
 
   return (
     <div className="space-y-12">
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {[
+      <section className={`grid gap-4 md:grid-cols-2 ${showTestTrivia ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
+        {([
           [Users, 'Register a team', 'Two to ten readers split the twenty-two books.', '#register'],
           [Swords, 'Join the live game', 'Enter the four-letter room code from a Chromebook.', '/play'],
           [BookOpen, 'Adult readers', 'Teachers and parents claim a book and stock it with 20 questions.', '/teachers'],
-          [FlaskConical, 'Test trivia', 'Library club dummy questions stay in demo mode.', '/test-submit'],
-        ].map(([Icon, title, copy, href]) => (
+          ...(showTestTrivia
+            ? [[FlaskConical, 'Test trivia', 'Admin settings, shelves, and the Demo/History question bank.', '/test-trivia'] as const]
+            : []),
+        ] as const).map(([Icon, title, copy, href]) => (
           <Link key={String(title)} to={String(href)} className="border border-black/10 border-l-4 border-l-[#56007f] bg-white p-5 hover:bg-[#f7f2fa]">
             <Icon className="size-5 text-[#56007f]" aria-hidden />
-            <h2 className="mt-4 font-display text-2xl uppercase">{title as string}</h2>
-            <p className="mt-2 text-sm text-ink/70">{copy as string}</p>
+            <h2 className="mt-4 font-display text-2xl uppercase">{title}</h2>
+            <p className="mt-2 text-sm text-ink/70">{copy}</p>
           </Link>
         ))}
       </section>

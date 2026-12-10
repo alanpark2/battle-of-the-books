@@ -4,18 +4,21 @@ import { useAuth } from '../lib/auth.tsx'
 import { canOpenProgramSettings } from '../lib/programSettings.ts'
 import { firebaseConfigured } from '../lib/store.ts'
 
-const links = [
-  ['/', 'Lobby'],
-  ['/play', 'Join game'],
-  ['/teachers', 'Adult readers'],
-  ['/test-submit', 'Test trivia'],
-]
-
 export function Shell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const auth = useAuth()
+  const isAdmin = auth.ready && canOpenProgramSettings(auth.user?.email, firebaseConfigured)
   const adultPage = pathname === '/teachers' || pathname.startsWith('/teachers/')
-  const showMenu = !adultPage || (auth.ready && canOpenProgramSettings(auth.user?.email, firebaseConfigured))
+  const testTriviaPage = pathname === '/test-trivia' || pathname.startsWith('/test-trivia/')
+  // Adult readers keep a quiet header for non-admins. Test trivia is admin-only and always shows nav for the owner.
+  const showMenu = testTriviaPage ? isAdmin : !adultPage || isAdmin
+  const links: Array<[string, string]> = [
+    ['/', 'Lobby'],
+    ['/play', 'Join game'],
+    ['/teachers', 'Adult readers'],
+  ]
+  if (isAdmin) links.push(['/test-trivia', 'Test trivia'])
+
   const brand = (
     <>
       <img src="/crossed-swords.gif" alt="" width={638} height={321} className="h-16 w-auto shrink-0 sm:h-24" />
@@ -57,7 +60,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   to={href}
                   end={href === '/'}
                   className={({ isActive }) =>
-                    `px-2 py-3 hover:bg-white/10 sm:px-3 ${isActive ? 'underline decoration-2 underline-offset-8' : ''}`
+                    `px-2 py-3 hover:bg-white/10 sm:px-3 ${isActive || (href === '/test-trivia' && testTriviaPage) ? 'underline decoration-2 underline-offset-8' : ''}`
                   }
                 >
                   {label}

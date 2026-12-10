@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import { Shell } from './components/Shell.tsx'
 import { useStoreReady } from './lib/hooks.ts'
 import { StudentSessionProvider } from './lib/studentSession.tsx'
@@ -11,7 +11,7 @@ import { TeacherBookPage } from './pages/TeacherBookPage.tsx'
 import { TeacherQuestionBankPage } from './pages/TeacherQuestionBankPage.tsx'
 import { TeacherSettingsPage } from './pages/TeacherSettingsPage.tsx'
 import { TeachersPage } from './pages/TeachersPage.tsx'
-import { TestSubmitPage } from './pages/TestSubmitPage.tsx'
+import { TestTriviaPage } from './pages/TestTriviaPage.tsx'
 
 export default function App() {
   const { ready, error } = useStoreReady()
@@ -36,10 +36,14 @@ export default function App() {
     <Routes>
       <Route path="/" element={<StudentSessionProvider><Shell><HomePage /></Shell></StudentSessionProvider>} />
       <Route path="/teachers" element={<Shell><TeachersPage /></Shell>} />
-      <Route path="/teachers/settings" element={<Shell><TeacherSettingsPage /></Shell>} />
-      <Route path="/teachers/question-bank" element={<Shell><TeacherQuestionBankPage /></Shell>} />
       <Route path="/teachers/book/:bookId" element={<Shell><TeacherBookPage /></Shell>} />
-      <Route path="/test-submit" element={<StudentSessionProvider><Shell><TestSubmitPage /></Shell></StudentSessionProvider>} />
+      <Route path="/test-trivia" element={<Shell><TestTriviaPage /></Shell>} />
+      <Route path="/test-trivia/settings" element={<Shell><TeacherSettingsPage /></Shell>} />
+      <Route path="/test-trivia/question-bank" element={<Shell><TeacherQuestionBankPage /></Shell>} />
+      {/* Old bookmarks */}
+      <Route path="/teachers/settings" element={<Navigate to="/test-trivia/settings" replace />} />
+      <Route path="/teachers/question-bank" element={<Navigate to="/test-trivia/question-bank" replace />} />
+      <Route path="/test-submit" element={<Navigate to="/test-trivia" replace />} />
       <Route path="/opt-out" element={<Shell><OptOutPage /></Shell>} />
       <Route path="/host" element={<HostPage />} />
       <Route path="/display" element={<DisplayPage />} />
