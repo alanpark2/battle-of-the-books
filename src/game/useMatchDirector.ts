@@ -460,14 +460,16 @@ export function useMatchDirector(
     }
 
     if (answer.kind === 'wager' && phase.wager && secrets.wager && (answer.key === 'wager-text' || answer.key === 'wager-lock')) {
-      if (!phase.wager.questionRevealed || phase.wager.resolved) return
+      if (!phase.wager.questionRevealed || phase.wager.resolved || phase.wager.answersRevealed) return
       const side = answer.teamId === current.teamAId ? 'A' : answer.teamId === current.teamBId ? 'B' : null
       if (!side) return
+      if ((side === 'A' && phase.wager.answerLockedA) || (side === 'B' && phase.wager.answerLockedB)) return
       const expired = phase.wager.answerEndsAt !== null && answer.at > phase.wager.answerEndsAt + 750
       if (expired && answer.key === 'wager-text') return
       edit((next) => {
         const wager = next.phaseState.wager
-        if (!wager || wager.resolved) return
+        if (!wager || wager.resolved || wager.answersRevealed) return
+        if ((side === 'A' && wager.answerLockedA) || (side === 'B' && wager.answerLockedB)) return
         const list = side === 'A' ? wager.submissionsA : wager.submissionsB
         const nextList = upsertSubmission(list ?? [], {
           playerId: answer.playerId,
@@ -756,6 +758,7 @@ export function useMatchDirector(
           bookTitle: question.bookTitle,
           question: null,
           questionRevealed: false,
+          answersRevealed: false,
           lockedA: false,
           lockedB: false,
           resolved: false,
@@ -817,6 +820,24 @@ export function useMatchDirector(
         }
       })
     },
+    /** Publish every Chromebook submission to the projector, earliest first. */
+    revealWagerAnswers() {
+      const current = liveRef.current?.phaseState.wager
+      if (!current?.questionRevealed || current.answersRevealed) return
+      if (wagerTimerRef.current) {
+        window.clearTimeout(wagerTimerRef.current)
+        wagerTimerRef.current = null
+      }
+      edit((next) => {
+        const wager = next.phaseState.wager
+        if (!wager?.questionRevealed || wager.answersRevealed) return
+        wager.answersRevealed = true
+        wager.answerLockedA = true
+        wager.answerLockedB = true
+        next.phaseState.timerEndsAt = null
+        wager.answerEndsAt = null
+      })
+    },
     gradeWager(side: 'A' | 'B', correct: boolean) {
       const secrets = secretsRef.current
       if (!secrets.wager) return
@@ -846,6 +867,7 @@ export function useMatchDirector(
         wager.deltaA = wager.correctA ? deltaA : -deltaA
         wager.deltaB = wager.correctB ? deltaB : -deltaB
         wager.resolved = true
+        wager.answersRevealed = true
         wager.answerLockedA = true
         wager.answerLockedB = true
         next.phaseState.answerReveal = secrets.crib

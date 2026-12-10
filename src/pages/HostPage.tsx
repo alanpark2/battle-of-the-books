@@ -450,12 +450,28 @@ function Console() {
                 </>
               ) : (
                 <div className="w-full space-y-3">
-                  <Button className="h-12" onClick={director.revealWager} disabled={active.phaseState.wager.questionRevealed}>
-                    Reveal the plot question
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button className="h-12" onClick={director.revealWager} disabled={active.phaseState.wager.questionRevealed}>
+                      Reveal the plot question
+                    </Button>
+                    <Button
+                      className="h-12"
+                      variant="outline"
+                      onClick={director.revealWagerAnswers}
+                      disabled={
+                        !active.phaseState.wager.questionRevealed ||
+                        Boolean(active.phaseState.wager.answersRevealed) ||
+                        active.phaseState.wager.resolved
+                      }
+                    >
+                      Reveal team answers
+                    </Button>
+                  </div>
                   <p className="flex flex-wrap items-center gap-2 text-sm text-ink/70">
-                    {active.phaseState.wager.questionRevealed ? (
-                      'Players submit their own answers for 25 seconds. The list below is arrival order across both teams — use it to credit the first good answer, then mark each team. Scores change only after both teams are judged.'
+                    {active.phaseState.wager.answersRevealed || active.phaseState.wager.resolved ? (
+                      'Answers are on the projector in arrival order. Mark each team Correct/Incorrect — scores change only after both teams are judged.'
+                    ) : active.phaseState.wager.questionRevealed ? (
+                      'Players submit their own answers for 25 seconds. The private list below is arrival order across both teams. When you are ready, Reveal team answers puts that same order on the projector, then mark each team.'
                     ) : (
                       <>
                         <BookCover
@@ -745,7 +761,7 @@ function actBriefing(act: 1 | 2 | 3, wager: boolean, minigame: string | null, mo
       device: 'Chromebooks — vote a percent, then type an answer',
       answer: 'Each player votes a wager %, then types their own answer. No buzzer.',
       teamwork: 'Percent uses the team majority. Answers are individual — the arrival-order list shows who answered first across both teams.',
-      host: 'Wait for votes → Reveal the plot question → read the ordered answers → mark each team Correct/Incorrect. Scores update only after both teams are judged.',
+      host: 'Wait for votes → Reveal the plot question → Reveal team answers (projector, earliest first) → mark each team Correct/Incorrect. Scores update only after both teams are judged.',
     }
   }
   return {
