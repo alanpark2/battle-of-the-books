@@ -74,8 +74,10 @@ function Card({
   upNextIds: Set<string>
   dark: boolean
 }) {
-  const live = match.id === highlightId || match.status === 'active'
-  const upNext = upNextIds.has(match.id)
+  // Only a currently running match is "Live" — don't keep the ring after it completes
+  // just because session.activeMatchId is still pointing at it.
+  const live = match.status === 'active' && (!highlightId || match.id === highlightId)
+  const upNext = !live && upNextIds.has(match.id)
   const bye = match.isBye
 
   let shell: string

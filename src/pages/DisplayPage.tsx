@@ -109,7 +109,12 @@ export function DisplayPage() {
           <p className="text-sm uppercase tracking-[0.22em] text-gold">Battle of the Books · {mode}</p>
           <h1 className="mt-2 font-display text-5xl">Double elimination</h1>
           <div className="mt-8">
-            <BracketBoard matches={shownMatches} teams={teams.data} highlightId={active?.id} dark />
+            <BracketBoard
+              matches={shownMatches}
+              teams={teams.data}
+              highlightId={active?.status === 'active' ? active.id : null}
+              dark
+            />
           </div>
         </div>
       ) : null}
