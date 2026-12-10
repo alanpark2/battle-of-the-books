@@ -16,6 +16,8 @@ import {
   canOpenProgramSettings,
   importDemoQuestions,
   importTriviaSheetRows,
+  removeHistoryQuestions,
+  removeHistoryTopic,
 } from '../lib/programSettings.ts'
 import { firebaseConfigured, store } from '../lib/store.ts'
 import {
@@ -43,8 +45,10 @@ function Bank() {
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
+  const [historySelected, setHistorySelected] = useState<Set<string>>(() => new Set())
   const [bulkBookId, setBulkBookId] = useState('general-trivia')
   const [assigning, setAssigning] = useState(false)
+  const [deletingHistory, setDeletingHistory] = useState(false)
   const [importText, setImportText] = useState('')
   const [importBookId, setImportBookId] = useState('general-trivia')
   const [importing, setImporting] = useState(false)
@@ -137,6 +141,12 @@ function Bank() {
         })
       }
       setSelected((current) => {
+        if (!current.has(question.id)) return current
+        const next = new Set(current)
+        next.delete(question.id)
+        return next
+      })
+      setHistorySelected((current) => {
         if (!current.has(question.id)) return current
         const next = new Set(current)
         next.delete(question.id)
@@ -237,6 +247,84 @@ function Bank() {
     })
   }
 
+  function toggleHistorySelected(id: string, checked: boolean) {
+    setHistorySelected((current) => {
+      const next = new Set(current)
+      if (checked) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
+  function selectHistoryMany(rows: Question[], checked: boolean) {
+    setHistorySelected((current) => {
+      const next = new Set(current)
+      for (const row of rows) {
+        if (checked) next.add(row.id)
+        else next.delete(row.id)
+      }
+      return next
+    })
+  }
+
+  async function deleteSelectedHistory() {
+    if (!historySelected.size) return
+    const ids = [...historySelected]
+    const count = ids.length
+    if (
+      !window.confirm(
+        `Delete ${count} selected history question${count === 1 ? '' : 's'}?\n\nThen upload a revised CSV to add replacements. Existing questions are never overwritten by CSV upload.`,
+      )
+    ) {
+      return
+    }
+    setDeletingHistory(true)
+    setError(null)
+    setMessage(null)
+    try {
+      const removed = await removeHistoryQuestions(ids)
+      setHistorySelected(new Set())
+      if (editing && ids.includes(editing.id)) setEditing(null)
+      setMessage(`Deleted ${removed} history question${removed === 1 ? '' : 's'}. Upload a CSV when you are ready to replace them.`)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Those history questions could not be deleted.')
+    } finally {
+      setDeletingHistory(false)
+    }
+  }
+
+  async function deleteHistoryTopic(topic: HistoryTopic, questionCount: number) {
+    if (
+      !window.confirm(
+        `Remove topic “${topic.title}” and its ${questionCount} question${questionCount === 1 ? '' : 's'}?\n\nThen upload a revised History CSV to recreate the topic and questions.`,
+      )
+    ) {
+      return
+    }
+    setDeletingHistory(true)
+    setError(null)
+    setMessage(null)
+    try {
+      const rows = historyByTopic.get(topic.id) ?? []
+      const result = await removeHistoryTopic(topic.id)
+      setHistorySelected((current) => {
+        if (!rows.some((row) => current.has(row.id))) return current
+        const next = new Set(current)
+        for (const row of rows) next.delete(row.id)
+        return next
+      })
+      if (editing && rows.some((row) => row.id === editing.id)) setEditing(null)
+      const removed = result.removedQuestions || questionCount
+      setMessage(
+        `Removed “${topic.title}” and ${removed} question${removed === 1 ? '' : 's'}. Upload a History CSV to replace them.`,
+      )
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'That history topic could not be removed.')
+    } finally {
+      setDeletingHistory(false)
+    }
+  }
+
   return (
     <div className="space-y-8">
       <div>
@@ -270,56 +358,66 @@ function Bank() {
             onDownload={() => downloadTriviaSheetTemplate('history', historyTopics)}
             onUpload={(file) => void uploadSheet('history', file, historyTopics)}
           />
+          <p className="rounded-2xl border border-teal/30 bg-teal/5 px-4 py-3 text-sm text-ink/80">
+            CSV uploads only <strong>add</strong> rows. To replace a teacher’s revised sheet: check questions (or remove a whole topic), delete them, then upload the new CSV.
+          </p>
           {historyTopics.length === 0 ? (
             <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">
               No history topics yet. Upload a History CSV above (topics are created from the sheet), or add topics in{' '}
               <Link className="underline-offset-4 hover:underline" to="/teachers/settings">Settings</Link> for covers.
             </p>
           ) : (
-            historyTopics.map((topic) => {
-              const rows = (historyByTopic.get(topic.id) ?? [])
-                .slice()
-                .sort((a, b) => a.createdAt - b.createdAt || a.question.localeCompare(b.question))
-              return (
-                <section key={topic.id} className="space-y-3">
-                  <div className="flex items-start gap-3">
-                    <BookCover title={topic.title} imageUrl={topic.imageUrl} className="h-14 w-10" />
-                    <div>
-                      <h2 className="font-display text-3xl leading-tight">{topic.title}</h2>
-                      <p className="mt-1 text-sm text-ink/60">{rows.length} question{rows.length === 1 ? '' : 's'}</p>
-                    </div>
-                  </div>
-                  {rows.length === 0 ? (
-                    <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">No questions under this topic yet.</p>
-                  ) : (
-                    <ul className="space-y-2">
-                      {rows.map((question) => (
-                        <li key={question.id} className="rounded-2xl border border-ink/10 bg-white px-4 py-3">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Badge variant="secondary">{question.difficulty}</Badge>
-                            <Badge variant="outline">{question.bookTitle}</Badge>
-                          </div>
-                          <p className="mt-1 font-medium">{question.question}</p>
-                          <p className="text-sm text-ink/70">{question.answer}</p>
-                          <div className="mt-2 flex flex-wrap gap-2">
-                            <Button variant="outline" onClick={() => setEditing(question)}>Edit</Button>
-                            <Button
-                              variant="ghost"
-                              onClick={() => {
-                                void store.remove('questions', question.id)
-                                if (editing?.id === question.id) setEditing(null)
-                              }}
-                            >
-                              Delete
-                            </Button>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              )
-            })
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-ink/10 bg-white p-4">
+                <p className="text-sm text-ink/70">
+                  {historySelected.size
+                    ? `${historySelected.size} question${historySelected.size === 1 ? '' : 's'} selected`
+                    : 'Select questions below, or remove a whole topic to clear it before re-upload.'}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {historySelected.size ? (
+                    <Button
+                      variant="outline"
+                      className="h-11"
+                      disabled={deletingHistory}
+                      onClick={() => setHistorySelected(new Set())}
+                    >
+                      Clear selection
+                    </Button>
+                  ) : null}
+                  <Button
+                    className="h-11"
+                    disabled={!historySelected.size || deletingHistory}
+                    onClick={() => void deleteSelectedHistory()}
+                  >
+                    {deletingHistory ? 'Deleting…' : `Delete selected${historySelected.size ? ` (${historySelected.size})` : ''}`}
+                  </Button>
+                </div>
+              </div>
+              {historyTopics.map((topic) => {
+                const rows = (historyByTopic.get(topic.id) ?? [])
+                  .slice()
+                  .sort((a, b) => a.createdAt - b.createdAt || a.question.localeCompare(b.question))
+                return (
+                  <HistoryQuestionGroup
+                    key={topic.id}
+                    topic={topic}
+                    rows={rows}
+                    selected={historySelected}
+                    editing={editing}
+                    busy={deletingHistory}
+                    onToggle={toggleHistorySelected}
+                    onSelectAll={(checked) => selectHistoryMany(rows, checked)}
+                    onEdit={setEditing}
+                    onCancelEdit={() => setEditing(null)}
+                    onSaveEdit={() => void saveEdit()}
+                    onChangeEdit={setEditing}
+                    onDelete={(question) => void removeQuestion(question)}
+                    onRemoveTopic={() => void deleteHistoryTopic(topic, rows.length)}
+                  />
+                )
+              })}
+            </>
           )}
         </TabsContent>
 
@@ -566,6 +664,128 @@ function groupByBook(questions: Question[]) {
   return map
 }
 
+function HistoryQuestionGroup({
+  topic,
+  rows,
+  selected,
+  editing,
+  busy,
+  onToggle,
+  onSelectAll,
+  onEdit,
+  onCancelEdit,
+  onSaveEdit,
+  onChangeEdit,
+  onDelete,
+  onRemoveTopic,
+}: {
+  topic: HistoryTopic
+  rows: Question[]
+  selected: Set<string>
+  editing: Question | null
+  busy: boolean
+  onToggle: (id: string, checked: boolean) => void
+  onSelectAll: (checked: boolean) => void
+  onEdit: (question: Question) => void
+  onCancelEdit: () => void
+  onSaveEdit: () => void
+  onChangeEdit: (question: Question) => void
+  onDelete: (question: Question) => void
+  onRemoveTopic: () => void
+}) {
+  const allSelected = rows.length > 0 && rows.every((row) => selected.has(row.id))
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <BookCover title={topic.title} imageUrl={topic.imageUrl} className="h-14 w-10" />
+          <div>
+            <h2 className="font-display text-3xl leading-tight">{topic.title}</h2>
+            <p className="mt-1 text-sm text-ink/60">{rows.length} question{rows.length === 1 ? '' : 's'}</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          {rows.length > 0 ? (
+            <label className="flex items-center gap-2 text-sm text-ink/70">
+              <input
+                type="checkbox"
+                checked={allSelected}
+                disabled={busy}
+                onChange={(event) => onSelectAll(event.target.checked)}
+              />
+              Select all
+            </label>
+          ) : null}
+          <Button variant="outline" className="h-10" disabled={busy} onClick={onRemoveTopic}>
+            Remove topic & questions
+          </Button>
+        </div>
+      </div>
+      {rows.length === 0 ? (
+        <p className="rounded-2xl border border-ink/10 bg-white p-4 text-sm text-ink/70">
+          No questions under this topic yet. Upload a History CSV, or remove the empty topic above.
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {rows.map((question) => (
+            <li key={question.id} className="rounded-2xl border border-ink/10 bg-white p-4">
+              {editing?.id === question.id ? (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="secondary">{question.difficulty}</Badge>
+                    <Badge variant="outline">{question.bookTitle}</Badge>
+                  </div>
+                  <Input
+                    value={editing.question}
+                    onChange={(event) => onChangeEdit({ ...editing, question: event.target.value })}
+                    className="h-11"
+                    aria-label="Question text"
+                  />
+                  <Input
+                    value={editing.answer}
+                    onChange={(event) => onChangeEdit({ ...editing, answer: event.target.value })}
+                    className="h-11"
+                    aria-label="Answer text"
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Button onClick={onSaveEdit}>Save</Button>
+                    <Button variant="outline" onClick={onCancelEdit}>Cancel</Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={selected.has(question.id)}
+                      disabled={busy}
+                      onChange={(event) => onToggle(question.id, event.target.checked)}
+                      aria-label={`Select history question: ${question.question}`}
+                    />
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="secondary">{question.difficulty}</Badge>
+                        <Badge variant="outline">{question.bookTitle}</Badge>
+                      </div>
+                      <p className="font-medium">{question.question}</p>
+                      <p className="text-sm text-ink/70">{question.answer}</p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button variant="outline" disabled={busy} onClick={() => onEdit(question)}>Edit</Button>
+                    <Button variant="ghost" disabled={busy} onClick={() => onDelete(question)}>Delete</Button>
+                  </div>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
 function DemoQuestionGroup({
   title,
   subtitle,
@@ -738,6 +958,9 @@ function TriviaSheetPanel({
           {' '}<code className="text-xs">{shelfColumn}</code>
           {shelfHint}
           {' '}Export as CSV and upload here. New rows are added only — nothing already in the bank is overwritten.
+          {isHistory
+            ? ' To replace a topic, delete its questions (or the whole topic) below, then upload the revised sheet.'
+            : ''}
         </p>
       </div>
       <div className="flex flex-wrap gap-2">

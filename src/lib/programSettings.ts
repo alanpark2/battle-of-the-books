@@ -37,6 +37,7 @@ async function postAdmin(body: Record<string, unknown>) {
     error?: string
     adults?: unknown
     created?: number
+    removedQuestions?: number
   }
   if (!response.ok) throw new Error(payload.error || 'That setting did not save.')
   return payload
@@ -357,14 +358,31 @@ export async function saveHistoryTopicDetails(topicId: string, input: { title: s
   await store.patch('historyBooks', topicId, { title })
 }
 
+/** Delete history questions by id (client store or local memory). */
+export async function removeHistoryQuestions(questionIds: string[]) {
+  const ids = [...new Set(questionIds.filter(Boolean))]
+  if (!ids.length) return 0
+  await Promise.all(ids.map((id) => store.remove('questions', id)))
+  return ids.length
+}
+
+/**
+ * Remove a history topic and every history question filed under it.
+ * Use before re-uploading a revised CSV for that topic.
+ */
 export async function removeHistoryTopic(topicId: string) {
   const topic = await store.getDoc<HistoryTopic>('historyBooks', topicId)
-  if (!topic) return
+  if (!topic) return { removedQuestions: 0 }
   if (store.kind === 'firebase') {
-    await postAdmin({ action: 'removeHistoryBook', bookId: topicId })
-    return
+    const payload = await postAdmin({ action: 'removeHistoryBook', bookId: topicId })
+    const removedQuestions = typeof payload.removedQuestions === 'number' ? payload.removedQuestions : 0
+    return { removedQuestions }
   }
+  const rows = await store.list<Question>('questions', [{ field: 'bookId', value: topicId }])
+  const historyRows = rows.filter((question) => question.mode === 'history')
+  await Promise.all(historyRows.map((question) => store.remove('questions', question.id)))
   await store.remove('historyBooks', topicId)
+  return { removedQuestions: historyRows.length }
 }
 
 export async function saveHistoryTopicCover(topicId: string, file: File) {

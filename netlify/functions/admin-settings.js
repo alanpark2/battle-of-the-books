@@ -459,9 +459,20 @@ async function removeHistoryBook(body) {
   const db = getDb()
   const bookRef = db.collection('historyBooks').doc(bookId)
   const bookSnap = await bookRef.get()
-  if (!bookSnap.exists) return json(200, { ok: true })
+  if (!bookSnap.exists) return json(200, { ok: true, removedQuestions: 0 })
+
+  // Cascade: drop every history question filed under this topic so a revised CSV can replace it.
+  const questionSnap = await db.collection('questions').where('bookId', '==', bookId).get()
+  const historyDocs = questionSnap.docs.filter((doc) => String(doc.get('mode') || '') === 'history')
+  for (let index = 0; index < historyDocs.length; index += 400) {
+    const chunk = historyDocs.slice(index, index + 400)
+    const batch = db.batch()
+    for (const doc of chunk) batch.delete(doc.ref)
+    await batch.commit()
+  }
+
   await bookRef.delete()
-  return json(200, { ok: true })
+  return json(200, { ok: true, removedQuestions: historyDocs.length })
 }
 
 async function setHistoryBookImage(body) {
