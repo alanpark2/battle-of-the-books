@@ -11,6 +11,7 @@ import { applySideResult, bumpExclusiveStreak, clearStreaks } from '../lib/strea
 import { store } from '../lib/store.ts'
 import { majorityPercent, upsertSubmission } from '../lib/wagerVote.ts'
 import type { AnswerDoc, Book, Match, Minigame, Question, SabotageType, Team } from '../types.ts'
+import { shouldAdoptStoreMatch } from './matchDirectorSync.ts'
 
 export type HostQuestionPreview = {
   text: string
@@ -78,6 +79,7 @@ export function useMatchDirector(
   const outstandingRef = useRef(0)
   const chainRef = useRef(Promise.resolve())
   const timerRef = useRef<number | null>(null)
+  const syncEpochRef = useRef(0)
   const wagerTimerRef = useRef<number | null>(null)
   /** True once a side is awarded on the current Act 1/3 question. Skip only clears streaks when false. */
   const awardedThisQuestionRef = useRef(false)
@@ -88,17 +90,35 @@ export function useMatchDirector(
   const [stealArmed, setStealArmed] = useState(false)
   const [busy, setBusy] = useState(false)
 
+  function abandonPendingWrites() {
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    dirtyRef.current = false
+    syncEpochRef.current += 1
+  }
+
   bankRef.current = bank
   teamsRef.current = teams
   matchesRef.current = matches
   booksRef.current = books
-  if (match && !dirtyRef.current) liveRef.current = match
-  else if (match && liveRef.current) {
-    const sameMatch = liveRef.current.id === match.id
+  const syncAction = shouldAdoptStoreMatch(liveRef.current, match, dirtyRef.current)
+  if (syncAction === 'clear') {
+    if (liveRef.current !== null || dirtyRef.current || timerRef.current) abandonPendingWrites()
+    liveRef.current = null
+  } else if (syncAction === 'adopt' && match) {
+    if (liveRef.current?.id !== match.id || liveRef.current?.roomCode !== match.roomCode) {
+      abandonPendingWrites()
+    }
+    liveRef.current = match
+  } else if (match && liveRef.current) {
     liveRef.current = {
       ...liveRef.current,
       connectedPlayers: match.connectedPlayers,
-      phaseState: sameMatch ? adoptBookLabels(liveRef.current.phaseState, match.phaseState) : liveRef.current.phaseState,
+      status: match.status,
+      roomCode: match.roomCode,
+      phaseState: adoptBookLabels(liveRef.current.phaseState, match.phaseState),
     }
   }
 
@@ -290,9 +310,15 @@ export function useMatchDirector(
 
   function schedule(immediate: boolean) {
     if (timerRef.current) window.clearTimeout(timerRef.current)
+    const epoch = syncEpochRef.current
+    const matchId = liveRef.current?.id
     const run = () => {
+      if (epoch !== syncEpochRef.current) {
+        if (outstandingRef.current === 0 && !timerRef.current) dirtyRef.current = false
+        return
+      }
       const current = liveRef.current
-      if (!current) {
+      if (!current || !matchId || current.id !== matchId) {
         dirtyRef.current = false
         return
       }
@@ -310,7 +336,11 @@ export function useMatchDirector(
       }
       outstandingRef.current += 1
       chainRef.current = chainRef.current
-        .then(() => store.patch('matches', current.id, payload))
+        .then(() => {
+          if (epoch !== syncEpochRef.current) return
+          if (liveRef.current?.id !== matchId) return
+          return store.patch('matches', matchId, payload)
+        })
         .finally(() => {
           outstandingRef.current = Math.max(0, outstandingRef.current - 1)
           if (outstandingRef.current === 0 && !timerRef.current) dirtyRef.current = false
@@ -895,6 +925,9 @@ export function useMatchDirector(
       if (!current) return
       setBusy(true)
       try {
+        // Drop in-flight score/phase patches so they cannot rewrite this match after reset/launch.
+        abandonPendingWrites()
+        liveRef.current = null
         await store.patch('matches', current.id, {
           status: 'pending',
           roomCode: null,
