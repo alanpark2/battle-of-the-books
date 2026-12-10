@@ -139,6 +139,15 @@ export function rapidQuestions(bank: Question[]) {
   return bank.filter((question) => answerChoices(question, bank) !== null)
 }
 
+/**
+ * Whether starting this Act 2 mode should mark picked questions used in the shared bank.
+ * Relay consumes (one shared projector prompt). Boss Rush / Plot Twist do not — each
+ * Chromebook walks the same pool independently without depleting Act 1/3 stock.
+ */
+export function minigameMarksQuestionsUsed(minigame: 'relay' | 'boss' | 'sabotage') {
+  return minigame === 'relay'
+}
+
 export function toPool(
   questions: Question[],
   bank: Question[],

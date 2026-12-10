@@ -16,6 +16,17 @@ export function bossHitDamage(teamSize: number, maxHp = BOSS_MAX_HP, hitPercent 
   return maxHp * (hitPercent / 100) / count
 }
 
+/** Points awarded for a correct Boss Rush hit (same amount subtracted on a miss). */
+export function bossAnswerPoints(teamSize: number) {
+  const count = Math.max(1, Math.floor(teamSize) || 1)
+  return 100 / count
+}
+
+/** Apply a Boss Rush score delta; miss penalties never go below zero. */
+export function applyBossScoreDelta(score: number, delta: number) {
+  return Math.max(0, score + delta)
+}
+
 /** How long the punch sprite stays up after a successful hit. */
 export const FIGHTER_PUNCH_MS = 400
 

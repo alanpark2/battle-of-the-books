@@ -786,8 +786,8 @@ function actBriefing(act: 1 | 2 | 3, wager: boolean, minigame: string | null, mo
       return {
         title: 'Act 2 · Boss Rush',
         device: 'Chromebooks — tap answer buttons',
-        answer: 'Two choices at a time; a miss slides in the next choice. Wrong answers hurt your own fighter. Two misses in a row freeze that Chromebook for 10 seconds.',
-        teamwork: 'Street Fighter duel: each team has an avatar with equal HP. Correct answers score points and damage the other avatar (5% ÷ team size). First to KO wins the round.',
+        answer: 'Two choices at a time. Wrong answers hurt your own fighter and subtract the same points a hit would award. Two misses in a row freeze that Chromebook for 10 seconds.',
+        teamwork: 'Street Fighter duel: each team has an avatar with equal HP. Correct answers score points and damage the other avatar (5% ÷ team size). Misses cost those same points. First to KO wins the round.',
         host:
           mode === 'history'
             ? 'Spin → Start. Watch the HP bars. When finished, Another minigame spins again (scores keep), or Continue to Act 3.'

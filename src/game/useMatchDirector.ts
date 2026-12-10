@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { applyMatchResult, standingsFromTeams } from '../lib/bracket.ts'
 import { adoptBookLabels } from '../lib/bookTitleSync.ts'
 import { pickBossVillain } from '../lib/bosses.ts'
-import { BOSS_FREEZE_MS, BOSS_MAX_HP, bossHitDamage } from '../lib/bossFight.ts'
+import { applyBossScoreDelta, BOSS_FREEZE_MS, BOSS_MAX_HP, bossAnswerPoints, bossHitDamage } from '../lib/bossFight.ts'
 import { BOOK_TITLES } from '../lib/books.ts'
 import {
   ACT2_MS,
@@ -14,7 +14,7 @@ import {
   SHOT_CLOCK_MS,
   WAGER_ANSWER_MS,
 } from '../lib/constants.ts'
-import { pickSpread, rapidQuestions, relayAssignments, toPool } from '../lib/pick.ts'
+import { minigameMarksQuestionsUsed, pickSpread, rapidQuestions, relayAssignments, toPool } from '../lib/pick.ts'
 import { loadSecrets, saveSecrets, type HostSecrets, type PendingHostQuestion } from '../lib/secrets.ts'
 import { emptyPhase } from '../lib/phase.ts'
 import { applySideResult, bumpExclusiveStreak, clearStreaks } from '../lib/streak.ts'
@@ -434,21 +434,21 @@ export function useMatchDirector(
         const frozenUntil = phase.boss.frozenUntil?.[answer.playerId] ?? 0
         if (frozenUntil > Date.now()) return
         const hit = bossHitDamage(count, phase.boss.maxHp || BOSS_MAX_HP)
+        const points = bossAnswerPoints(count)
         if (correct) {
           if (secrets.graded.includes(pair)) return
           secrets.graded = [...secrets.graded, pair]
           remember(secrets)
-          const points = 100 / count
           edit((next) => {
             const boss = next.phaseState.boss
             if (!boss || boss.winnerSide) return
             const onA = answer.teamId === next.teamAId
             if (onA) {
-              next.scoreA += points
+              next.scoreA = applyBossScoreDelta(next.scoreA, points)
               bumpExclusiveStreak(next, 'A')
               boss.hpB = Math.max(0, boss.hpB - hit)
             } else {
-              next.scoreB += points
+              next.scoreB = applyBossScoreDelta(next.scoreB, points)
               bumpExclusiveStreak(next, 'B')
               boss.hpA = Math.max(0, boss.hpA - hit)
             }
@@ -480,8 +480,13 @@ export function useMatchDirector(
             const boss = next.phaseState.boss
             if (!boss || boss.winnerSide) return
             const onA = answer.teamId === next.teamAId
-            if (onA) boss.hpA = Math.max(0, boss.hpA - hit)
-            else boss.hpB = Math.max(0, boss.hpB - hit)
+            if (onA) {
+              next.scoreA = applyBossScoreDelta(next.scoreA, -points)
+              boss.hpA = Math.max(0, boss.hpA - hit)
+            } else {
+              next.scoreB = applyBossScoreDelta(next.scoreB, -points)
+              boss.hpB = Math.max(0, boss.hpB - hit)
+            }
             boss.damageA = Math.max(0, boss.maxHp - boss.hpA)
             boss.damageB = Math.max(0, boss.maxHp - boss.hpB)
             const streak = (boss.missStreak?.[answer.playerId] ?? 0) + 1
@@ -672,7 +677,7 @@ export function useMatchDirector(
     secrets.relayAnswer = question.bookTitle
     secrets.crib = `Relay answer: ${question.bookTitle}`
     remember(secrets, true)
-    void consume([question])
+    if (minigameMarksQuestionsUsed('relay')) void consume([question])
     const assignments = {
       ...relayAssignments(playersFor(current, current.teamAId), question.bookTitle, titles),
       ...relayAssignments(playersFor(current, current.teamBId), question.bookTitle, titles),
@@ -825,8 +830,11 @@ export function useMatchDirector(
       else secrets.sabotageKeys = built.keys
       secrets.crib = 'Chromebooks grade themselves. Each button is the real answer or another answer from that book.'
       remember(secrets, true)
-      const served = new Set(built.pool.map((item) => item.key.slice(0, item.key.lastIndexOf('#'))))
-      void consume(questions.filter((question) => served.has(question.id)))
+      // Boss / Plot Twist: minigameMarksQuestionsUsed is false — do not consume into usedIds.
+      if (minigameMarksQuestionsUsed(result)) {
+        const served = new Set(built.pool.map((item) => item.key.slice(0, item.key.lastIndexOf('#'))))
+        void consume(questions.filter((question) => served.has(question.id)))
+      }
       edit((next) => {
         next.phaseState.minigame = result
         next.phaseState.minigameStarted = true
