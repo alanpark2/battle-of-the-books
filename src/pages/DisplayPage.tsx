@@ -11,7 +11,7 @@ import { MINIGAME_LABEL } from '../lib/constants.ts'
 import { useCountdown, useDoc, useQuery } from '../lib/hooks.ts'
 import { isMuted, playFanfare, playReveal, playTick, playWheel, resumeAudio, setMuted } from '../lib/sounds.ts'
 import { streakOf } from '../lib/streak.ts'
-import type { Book, DemoBook, HistoryTopic, Match, SessionDoc, Team } from '../types.ts'
+import type { ActiveSabotage, Book, DemoBook, HistoryTopic, Match, SessionDoc, Team } from '../types.ts'
 
 export function DisplayPage() {
   const session = useDoc<SessionDoc>('session', 'live')
@@ -201,21 +201,13 @@ function MatchStage({
           />
         ) : null}
         {phase.act === 2 && phase.minigame === 'sabotage' && phase.sabotage ? (
-          <div className="w-full max-w-3xl text-center">
-            <p className="text-sm uppercase tracking-[0.2em] text-gold">Plot Twist</p>
-            <h2 className="mt-3 font-display text-6xl">Fill the meter. Then sabotage.</h2>
-            <div className="mt-8 grid grid-cols-2 gap-6">
-              <Meter label={a} value={phase.sabotage.meterA} />
-              <Meter label={b} value={phase.sabotage.meterB} />
-            </div>
-            {phase.sabotage.active && phase.sabotage.active.endsAt > Date.now() ? (
-              <p className={`mt-6 text-2xl ${phase.sabotage.active.type === 'scramble' ? 'scramble-glitch font-display text-4xl text-gold' : ''}`}>
-                {phase.sabotage.active.byName} cast{' '}
-                {phase.sabotage.active.type === 'scramble' ? 'SCRAMBLE' : phase.sabotage.active.type}{' '}
-                on the other team.
-              </p>
-            ) : null}
-          </div>
+          <SabotageStage
+            nameA={a}
+            nameB={b}
+            meterA={phase.sabotage.meterA}
+            meterB={phase.sabotage.meterB}
+            active={phase.sabotage.active}
+          />
         ) : null}
         {phase.wager ? (
           <div className="max-w-3xl text-center">
@@ -415,6 +407,62 @@ function BossSilhouette({ bossId }: { bossId: string }) {
         }
         .boss-eye { animation: boss-blink 3.6s infinite; transform-origin: center; }
       `}</style>
+    </div>
+  )
+}
+
+function SabotageStage({
+  nameA,
+  nameB,
+  meterA,
+  meterB,
+  active,
+}: {
+  nameA: string
+  nameB: string
+  meterA: number
+  meterB: number
+  active: ActiveSabotage | null
+}) {
+  const now = Date.now()
+  const live = active && active.endsAt > now ? active : null
+  const heist = live?.type === 'heist'
+  return (
+    <div className="relative w-full max-w-4xl overflow-hidden text-center">
+      <p className="text-sm uppercase tracking-[0.2em] text-gold">Plot Twist</p>
+      <h2 className="mt-3 font-display text-5xl sm:text-6xl">Personal powers. Pick your target.</h2>
+      <p className="mt-3 text-lg text-paper/75">Three correct answers fill your own bar. Blizzard and Scramble hit one Chromebook.</p>
+      <div className="mt-8 grid grid-cols-2 gap-6">
+        <Meter label={nameA} value={meterA} />
+        <Meter label={nameB} value={meterB} />
+      </div>
+      {live ? (
+        <p className={`mt-6 text-2xl ${live.type === 'scramble' ? 'scramble-glitch font-display text-4xl text-gold' : ''}`}>
+          {live.byName} cast {live.type === 'scramble' ? 'SCRAMBLE' : live.type}
+          {live.type === 'heist'
+            ? ` · stole ${Math.round(live.heistAmount ?? 0)}`
+            : live.againstPlayerName
+              ? ` on ${live.againstPlayerName}`
+              : ' on one Chromebook'}
+        </p>
+      ) : null}
+      {heist ? (
+        <div className="pointer-events-none absolute inset-0">
+          {Array.from({ length: 10 }, (_, index) => (
+            <span
+              key={index}
+              className="heist-coin absolute font-display text-4xl text-gold"
+              style={{
+                top: `${28 + (index % 5) * 8}%`,
+                left: `${12 + index * 7}%`,
+                animationDelay: `${index * 0.07}s`,
+              }}
+            >
+              ◆
+            </span>
+          ))}
+        </div>
+      ) : null}
     </div>
   )
 }

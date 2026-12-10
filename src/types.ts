@@ -113,9 +113,15 @@ export interface RelayAssignment {
 
 export interface ActiveSabotage {
   againstTeamId: string
+  /** Blizzard / Scramble hit one Chromebook. Heist is team-wide (null). */
+  againstPlayerId: string | null
+  againstPlayerName: string | null
   type: SabotageType
   endsAt: number
   byName: string
+  byPlayerId: string
+  /** Points stolen on a heist cast. */
+  heistAmount?: number | null
 }
 
 export interface PhaseState {
@@ -154,8 +160,14 @@ export interface PhaseState {
   } | null
   sabotage: {
     pool: PoolQuestion[]
+    /** Legacy team meters kept roughly in sync for older hosts/displays. */
     meterA: number
     meterB: number
+    /** Correct-answer charge per Chromebook player id (0–3). Ready at 3. */
+    playerMeters: Record<string, number>
+    /** Live per-player Blizzard/Scramble effects (and a short heist banner entry). */
+    effects: ActiveSabotage[]
+    /** Latest cast, for projector banners. */
     active: ActiveSabotage | null
   } | null
   act3Index: number
@@ -233,6 +245,9 @@ export interface AnswerDoc {
   choice: string
   choiceIndex: number | null
   wagerPercent: number | null
+  /** Plot Twist Blizzard/Scramble target Chromebook. Null for Heist. */
+  targetPlayerId?: string | null
+  targetPlayerName?: string | null
   at: number
 }
 

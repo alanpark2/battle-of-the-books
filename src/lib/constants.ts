@@ -15,6 +15,10 @@ export const SHOT_CLOCK_MS = 45_000
 export const SABOTAGE_MS = 10_000
 /** Scramble lasts longer so the chaos can land before the meter fills again. */
 export const SCRAMBLE_MS = 14_000
+/** Plot Twist: correct answers needed on one Chromebook before casting a power. */
+export const SABOTAGE_CHARGE_READY = 3
+/** How long the projector/play heist flight banner stays up. */
+export const HEIST_FLASH_MS = 4_500
 export const WAGER_MAX = 50
 export const WAGER_ANSWER_MS = 25_000
 export const RAPID_ANSWER_MAX = 65

@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { BookCover, coverForTitle } from '../components/BookCover.tsx'
 import { booksForMode, shelfNoun, usesTopics } from '../lib/books.ts'
+import { SABOTAGE_CHARGE_READY } from '../lib/constants.ts'
 import { useCountdown, useDoc, useQuery } from '../lib/hooks.ts'
 import { useStudentSession } from '../lib/studentSession.tsx'
 import { store } from '../lib/store.ts'
@@ -136,11 +137,23 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
   const assignment = phase.relay?.assignments[id]
   const pool = phase.minigame === 'boss' ? phase.boss?.pool : phase.sabotage?.pool
   const question = pool?.[index]
-  const activeSabotage = phase.sabotage?.active
   const now = Date.now()
-  const againstMe = Boolean(activeSabotage && activeSabotage.againstTeamId === teamId && activeSabotage.endsAt > now)
-  const frosted = Boolean(againstMe && activeSabotage?.type === 'blizzard' && cleared !== activeSabotage.endsAt)
-  const scrambled = Boolean(againstMe && activeSabotage?.type === 'scramble')
+  const liveEffects = (phase.sabotage?.effects?.length
+    ? phase.sabotage.effects
+    : phase.sabotage?.active
+      ? [phase.sabotage.active]
+      : []
+  ).filter((effect) => effect.endsAt > now)
+  const effectOnMe = liveEffects.find((effect) => {
+    if (effect.type === 'heist') return false
+    if (effect.againstPlayerId) return effect.againstPlayerId === id
+    // Legacy casts with no player target hit the whole opposite team.
+    return effect.againstTeamId === teamId
+  })
+  const frosted = Boolean(effectOnMe?.type === 'blizzard' && cleared !== effectOnMe.endsAt)
+  const scrambled = Boolean(effectOnMe?.type === 'scramble')
+  const myCharge = phase.sabotage?.playerMeters?.[id] ?? 0
+  const heistMine = liveEffects.find((effect) => effect.type === 'heist' && effect.byPlayerId === id)
 
   useEffect(() => {
     setIndex(0)
@@ -152,9 +165,9 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
       setScrambleTick(0)
       return
     }
-    const timer = window.setInterval(() => setScrambleTick((value) => value + 1), 700)
+    const timer = window.setInterval(() => setScrambleTick((value) => value + 1), 480)
     return () => window.clearInterval(timer)
-  }, [scrambled, activeSabotage?.endsAt])
+  }, [scrambled, effectOnMe?.endsAt])
 
   async function send(partial: Omit<AnswerDoc, 'id' | 'playerId' | 'playerName' | 'teamId' | 'at'>) {
     const answer: AnswerDoc = {
@@ -177,11 +190,12 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
 
   return (
     <div className="relative mt-6">
-      {frosted && activeSabotage ? (
-        <button className="frost-screen absolute inset-0 z-20 rounded-3xl text-ink" onClick={() => setCleared(activeSabotage.endsAt)}>
+      {frosted && effectOnMe ? (
+        <button className="frost-screen absolute inset-0 z-20 rounded-3xl text-ink" onClick={() => setCleared(effectOnMe.endsAt)}>
           <span className="block px-6 py-16 font-display text-4xl">Blizzard. Tap to clear the frost.</span>
         </button>
       ) : null}
+      {heistMine ? <HeistFlight amount={heistMine.heistAmount ?? 0} /> : null}
       {match.status === 'completed' ? (
         <p className="font-display text-4xl">Match over. Watch the bracket on the big screen.</p>
       ) : null}
@@ -208,7 +222,8 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
               key={`relay-${phase.relay.round}-${phase.relay.prompt}`}
               scrambled={scrambled}
               scrambleTick={scrambleTick}
-              seed={activeSabotage?.endsAt ?? phase.relay.round}
+              seed={effectOnMe?.endsAt ?? phase.relay.round}
+              visibleCount={4}
               options={assignment.options}
               correctOption={null}
               cover
@@ -222,19 +237,42 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
       ) : null}
       {phase.act === 2 && question && (phase.minigame === 'boss' || phase.minigame === 'sabotage') ? (
         <div className={scrambled ? 'scramble space-y-3' : 'space-y-3'}>
-          {scrambled ? <p className="scramble-banner">Scramble! Buttons scatter and keep moving</p> : null}
+          {scrambled ? <p className="scramble-banner">Scramble! Answers bounce — keep tapping</p> : null}
           <p className="text-sm uppercase tracking-[0.16em] text-gold">
             {phase.minigame === 'boss' ? 'Boss Rush' : 'Plot Twist'} {remaining ? `· ${Math.ceil(remaining / 1000)}s` : ''}
           </p>
           <h2 className={`font-display text-3xl ${scrambled ? 'scramble-glitch' : ''}`}>{question.text}</h2>
           <p className="text-sm text-paper/70">
-            Two answers at a time. A miss brings in the next choice. Correct is worth {Math.max(1, Math.round(100 / teammates))} for a team of {teammates}.
+            {phase.minigame === 'sabotage'
+              ? `Four answers on screen — only one is right. Correct is worth ${Math.max(1, Math.round(100 / teammates))} and charges your personal power (${myCharge}/${SABOTAGE_CHARGE_READY}).`
+              : `Two answers at a time. A miss brings in the next choice. Correct is worth ${Math.max(1, Math.round(100 / teammates))} for a team of ${teammates}.`}
           </p>
+          {phase.minigame === 'sabotage' && phase.sabotage ? (
+            <Power
+              charge={myCharge}
+              opponents={Object.entries(match.connectedPlayers)
+                .filter(([, player]) => player.teamId && player.teamId !== teamId)
+                .map(([opponentId, player]) => ({ id: opponentId, name: player.name }))}
+              disabled={Boolean(effectOnMe && effectOnMe.type !== 'heist')}
+              onCast={(type, target) =>
+                void send({
+                  kind: 'power',
+                  key: `${type}-${Date.now()}`,
+                  choice: type,
+                  choiceIndex: null,
+                  wagerPercent: null,
+                  targetPlayerId: target?.id ?? null,
+                  targetPlayerName: target?.name ?? null,
+                })
+              }
+            />
+          ) : null}
           <DualChoiceBoard
             key={question.key}
             scrambled={scrambled}
             scrambleTick={scrambleTick}
-            seed={(activeSabotage?.endsAt ?? 1) + index}
+            seed={(effectOnMe?.endsAt ?? 1) + index}
+            visibleCount={phase.minigame === 'sabotage' ? 4 : 2}
             options={question.choices}
             correctOption={question.choices[question.correctIndex] ?? null}
             onPick={(label, choiceIndex) => {
@@ -248,13 +286,6 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
               if (choiceIndex === question.correctIndex) setIndex((value) => value + 1)
             }}
           />
-          {phase.minigame === 'sabotage' && phase.sabotage ? (
-            <Power
-              meter={teamId === match.teamAId ? phase.sabotage.meterA : phase.sabotage.meterB}
-              disabled={Boolean(againstMe)}
-              onCast={(type) => void send({ kind: 'power', key: `${type}-${Date.now()}`, choice: type, choiceIndex: null, wagerPercent: null })}
-            />
-          ) : null}
         </div>
       ) : null}
       {phase.act === 2 && phase.minigameStarted && pool && !question && (phase.minigame === 'boss' || phase.minigame === 'sabotage') ? (
@@ -264,7 +295,9 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
       {phase.wager ? (
         <FinalWager match={match} books={shelf} teamId={teamId} wagerPercent={wager} onWagerPercent={setWager} onSend={send} />
       ) : null}
-      {againstMe && activeSabotage?.type === 'heist' ? <p className="mt-4 text-xl text-gold">Point Heist — 15% of your score just changed hands.</p> : null}
+      {liveEffects.some((effect) => effect.type === 'heist' && effect.againstTeamId === teamId) ? (
+        <p className="mt-4 text-xl text-gold">Point Heist — 15% of your team score just changed hands.</p>
+      ) : null}
       {sent && ((sentKey === 'wager' && !phase.wager?.questionRevealed) || sentKey === 'wager-lock' || (phase.act === 2 && (sentKey === 'relay' || sentKey === question?.key || sentKey?.startsWith('blizzard') || sentKey?.startsWith('scramble') || sentKey?.startsWith('heist')))) ? (
         <p className="mt-4 text-sm text-tide">{sent}</p>
       ) : null}
@@ -389,6 +422,7 @@ function DualChoiceBoard({
   correctOption,
   cover,
   books,
+  visibleCount = 2,
 }: {
   options: string[]
   onPick: (option: string, choiceIndex: number) => void
@@ -398,26 +432,38 @@ function DualChoiceBoard({
   correctOption: string | null
   cover?: boolean
   books?: Book[]
+  visibleCount?: number
 }) {
   const [queue, setQueue] = useState(() => seededOrder(options.length, seed || 1))
   useEffect(() => {
     setQueue(seededOrder(options.length, seed || 1))
   }, [options.join('|'), seed])
 
-  const visible = queue.slice(0, 2)
+  const showAll = visibleCount >= options.length
+  const visible = showAll ? queue : queue.slice(0, Math.max(2, visibleCount))
   const scatter = useMemo(() => {
     if (!scrambled) return visible.map(() => ({ top: 0, left: 0 }))
+    // Keep answers in separate screen regions so they stay tappable and do not stack.
+    const regions = [
+      { top: 6, left: 4 },
+      { top: 6, left: 52 },
+      { top: 52, left: 4 },
+      { top: 52, left: 52 },
+      { top: 28, left: 28 },
+      { top: 28, left: 58 },
+    ]
     return visible.map((_, slot) => {
-      const wobble = scrambleTick + slot * 3
+      const base = regions[slot % regions.length]
+      const wobble = scrambleTick + slot * 5
       return {
-        top: 8 + ((wobble * 37) % 55),
-        left: 4 + ((wobble * 53 + slot * 17) % 60),
+        top: Math.min(72, (base?.top ?? 8) + (wobble % 7)),
+        left: Math.min(58, (base?.left ?? 8) + ((wobble * 3) % 9)),
       }
     })
-  }, [scrambled, scrambleTick, visible])
+  }, [scrambled, scrambleTick, visible.length])
 
   return (
-    <div className={scrambled ? 'relative mt-4 min-h-64' : 'mt-4 grid gap-2'}>
+    <div className={scrambled ? 'relative mt-4 min-h-[22rem]' : showAll ? 'mt-4 grid gap-2 sm:grid-cols-2' : 'mt-4 grid gap-2'}>
       {visible.map((choiceIndex, slot) => {
         const option = options[choiceIndex]
         if (!option) return null
@@ -426,8 +472,8 @@ function DualChoiceBoard({
               position: 'absolute' as const,
               top: `${scatter[slot]?.top ?? 10}%`,
               left: `${scatter[slot]?.left ?? 10}%`,
-              width: 'min(70%, 16rem)',
-              transition: 'top 0.65s ease, left 0.65s ease',
+              width: 'min(44%, 14rem)',
+              transition: 'top 0.45s ease, left 0.45s ease',
               zIndex: 2 + slot,
             }
           : undefined
@@ -435,10 +481,11 @@ function DualChoiceBoard({
           <Button
             key={`${option}-${choiceIndex}-${slot}`}
             style={style}
-            className="h-auto min-h-14 justify-start gap-3 whitespace-normal bg-white py-3 text-left text-lg text-ink"
+            className={`h-auto min-h-14 justify-start gap-3 whitespace-normal bg-white py-3 text-left text-lg text-ink ${scrambled ? 'scramble-answer' : ''}`}
             onClick={() => {
               onPick(option, choiceIndex)
               // Keep the correct answer on-screen until the next prompt. Wrong picks slide the next option in.
+              if (showAll) return
               if (correctOption !== null && option === correctOption) return
               setQueue((current) => current.filter((item) => item !== choiceIndex))
             }}
@@ -461,21 +508,104 @@ function Waiting({ title, copy }: { title: string; copy: string }) {
   )
 }
 
-function Power({ meter, onCast, disabled }: { meter: number; onCast: (type: SabotageType) => void; disabled: boolean }) {
-  const ready = meter >= 100 && !disabled
+function Power({
+  charge,
+  opponents,
+  onCast,
+  disabled,
+}: {
+  charge: number
+  opponents: Array<{ id: string; name: string }>
+  onCast: (type: SabotageType, target: { id: string; name: string } | null) => void
+  disabled: boolean
+}) {
+  const [picked, setPicked] = useState<SabotageType | null>(null)
+  const ready = charge >= SABOTAGE_CHARGE_READY && !disabled
+  const needsTarget = picked === 'blizzard' || picked === 'scramble'
+
+  useEffect(() => {
+    if (!ready) setPicked(null)
+  }, [ready])
+
   return (
     <div className="rounded-2xl bg-white/10 p-3">
-      <p className="text-sm">Team power {Math.round(meter)}%</p>
+      <p className="text-sm">
+        Your power {charge}/{SABOTAGE_CHARGE_READY}
+        {ready ? ' · ready' : ''}
+      </p>
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
-        <div className="h-full bg-gold" style={{ width: `${Math.min(100, meter)}%` }} />
+        <div
+          className="h-full bg-gold transition-[width]"
+          style={{ width: `${Math.min(100, (charge / SABOTAGE_CHARGE_READY) * 100)}%` }}
+        />
       </div>
       <div className="mt-3 grid grid-cols-3 gap-2">
         {(['blizzard', 'scramble', 'heist'] as const).map((type) => (
-          <Button key={type} disabled={!ready} className="bg-gold text-ink" onClick={() => onCast(type)}>
+          <Button
+            key={type}
+            disabled={!ready}
+            className={picked === type ? 'bg-gold-2 text-ink' : 'bg-gold text-ink'}
+            onClick={() => {
+              if (type === 'heist') {
+                onCast('heist', null)
+                setPicked(null)
+                return
+              }
+              setPicked(type)
+            }}
+          >
             {type}
           </Button>
         ))}
       </div>
+      {needsTarget ? (
+        <div className="mt-3 space-y-2">
+          <p className="text-sm text-paper/80">Pick one Chromebook to hit with {picked}:</p>
+          {opponents.length === 0 ? (
+            <p className="text-sm text-coral">No one from the other team is connected yet.</p>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {opponents.map((opponent) => (
+                <Button
+                  key={opponent.id}
+                  className="h-11 justify-start bg-white text-ink"
+                  onClick={() => {
+                    if (!picked) return
+                    onCast(picked, opponent)
+                    setPicked(null)
+                  }}
+                >
+                  {opponent.name}
+                </Button>
+              ))}
+            </div>
+          )}
+          <Button variant="outline" className="h-10 border-white/30 bg-transparent text-paper" onClick={() => setPicked(null)}>
+            Cancel
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function HeistFlight({ amount }: { amount: number }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 z-40 overflow-hidden rounded-3xl bg-[#050814]/55 backdrop-blur-[1px]">
+      <div className="heist-flight absolute inset-x-0 top-[18%] flex justify-center">
+        {Array.from({ length: 8 }, (_, index) => (
+          <span
+            key={index}
+            className="heist-coin absolute font-display text-4xl text-gold"
+            style={{ animationDelay: `${index * 0.08}s`, left: `${18 + index * 8}%`, top: `${(index % 4) * 14}px` }}
+          >
+            +{Math.max(1, Math.round(amount / 4))}
+          </span>
+        ))}
+      </div>
+      <p className="absolute inset-x-0 top-[48%] text-center font-display text-5xl text-gold drop-shadow-[0_4px_18px_rgba(0,0,0,0.85)]">
+        Heist +{Math.round(amount)}
+      </p>
     </div>
   )
 }
