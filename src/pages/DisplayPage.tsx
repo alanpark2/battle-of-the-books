@@ -479,7 +479,7 @@ function BossPanel({
             K.O. · {winnerSide === 'A' ? nameA : nameB} wins
           </motion.p>
         ) : (
-          <p className="text-lg text-paper/80">Chromebooks deal the hits. Wrong answers hurt your own fighter.</p>
+          <p className="text-lg text-paper/80">Chromebooks deal the hits. Misses hurt your own fighter and cost points.</p>
         )}
         <div className="flex flex-wrap justify-center gap-2">
           {recent.map((hit) => (
@@ -490,7 +490,7 @@ function BossPanel({
               animate={{ opacity: 1, y: 0 }}
             >
               {hit.playerName}
-              {hit.kind === 'miss' ? ' misfire' : ' hit'} · {Math.round(hit.amount)}
+              {hit.kind === 'miss' ? ' misfire (−pts)' : ' hit'} · {Math.round(hit.amount)} HP
             </motion.p>
           ))}
         </div>

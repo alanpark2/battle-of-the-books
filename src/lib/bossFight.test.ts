@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  applyBossScoreDelta,
   BOSS_HIT_PERCENT,
   BOSS_MAX_HP,
   FIGHTER_KICK_MS,
   FIGHTER_PUNCH_MS,
+  bossAnswerPoints,
   bossHitDamage,
   fighterPoseForSide,
 } from './bossFight.ts'
@@ -21,6 +23,44 @@ describe('bossHitDamage', () => {
 
   it('treats missing team size as solo', () => {
     expect(bossHitDamage(0)).toBe(5)
+  })
+})
+
+describe('bossAnswerPoints', () => {
+  it('awards 100 points for a solo hit', () => {
+    expect(bossAnswerPoints(1)).toBe(100)
+  })
+
+  it('splits points across teammates', () => {
+    expect(bossAnswerPoints(4)).toBe(25)
+    expect(bossAnswerPoints(2)).toBe(50)
+  })
+
+  it('treats missing team size as solo', () => {
+    expect(bossAnswerPoints(0)).toBe(100)
+  })
+})
+
+describe('applyBossScoreDelta', () => {
+  it('adds hit points and subtracts miss points', () => {
+    const hit = bossAnswerPoints(2)
+    expect(applyBossScoreDelta(200, hit)).toBe(250)
+    expect(applyBossScoreDelta(250, -hit)).toBe(200)
+  })
+
+  it('clamps miss penalties at zero so spam cannot go negative', () => {
+    expect(applyBossScoreDelta(30, -bossAnswerPoints(1))).toBe(0)
+    expect(applyBossScoreDelta(0, -25)).toBe(0)
+  })
+
+  it('makes equal hits and misses score-neutral (no die-but-win-on-points spam)', () => {
+    let score = 0
+    const points = bossAnswerPoints(1)
+    // 10 hits then 20 misses: net −10 hits worth, floored at 0 — cannot farm a lead while self-KOing
+    for (let i = 0; i < 10; i += 1) score = applyBossScoreDelta(score, points)
+    expect(score).toBe(1000)
+    for (let i = 0; i < 20; i += 1) score = applyBossScoreDelta(score, -points)
+    expect(score).toBe(0)
   })
 })
 

@@ -2,8 +2,24 @@ import { describe, expect, it } from 'vitest'
 import { BOOK_TITLES } from './books.ts'
 import { DEMO_QUESTIONS } from './demoData.ts'
 import { RAPID_ANSWER_MAX } from './constants.ts'
-import { answerChoices, bookChoices, pickSpread, rapidQuestions, relayAssignments, toPool } from './pick.ts'
+import {
+  answerChoices,
+  bookChoices,
+  minigameMarksQuestionsUsed,
+  pickSpread,
+  rapidQuestions,
+  relayAssignments,
+  toPool,
+} from './pick.ts'
 import type { Question } from '../types.ts'
+
+describe('minigameMarksQuestionsUsed', () => {
+  it('marks relay prompts used but leaves Chromebook-only pools unmarked', () => {
+    expect(minigameMarksQuestionsUsed('relay')).toBe(true)
+    expect(minigameMarksQuestionsUsed('boss')).toBe(false)
+    expect(minigameMarksQuestionsUsed('sabotage')).toBe(false)
+  })
+})
 
 describe('question picking', () => {
   it('mixes books instead of repeating the same title three times', () => {

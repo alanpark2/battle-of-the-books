@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { BookCover, coverForTitle } from '../components/BookCover.tsx'
-import { BOSS_HIT_PERCENT } from '../lib/bossFight.ts'
+import { BOSS_HIT_PERCENT, bossAnswerPoints } from '../lib/bossFight.ts'
 import { booksForMode, shelfNoun, usesTopics } from '../lib/books.ts'
 import { SABOTAGE_CHARGE_READY } from '../lib/constants.ts'
 import { useCountdown, useDoc, useQuery } from '../lib/hooks.ts'
@@ -174,7 +174,10 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
     return () => window.clearInterval(timer)
   }, [scrambled, effectOnMe?.endsAt])
 
-  async function send(partial: Omit<AnswerDoc, 'id' | 'playerId' | 'playerName' | 'teamId' | 'at'>) {
+  async function send(
+    partial: Omit<AnswerDoc, 'id' | 'playerId' | 'playerName' | 'teamId' | 'at'>,
+    feedback?: string,
+  ) {
     const answer: AnswerDoc = {
       id: crypto.randomUUID(),
       playerId: id,
@@ -185,13 +188,15 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
     }
     await store.addAnswer(match.id, answer)
     if (partial.key === 'wager-text') return
-    if (partial.key === 'wager') setSent('Wager locked. The question comes next.')
+    if (feedback) setSent(feedback)
+    else if (partial.key === 'wager') setSent('Wager locked. The question comes next.')
     else if (partial.key === 'wager-lock') setSent('Answer locked. The host will judge it.')
     else setSent('Sent. Watch the score on the big screen.')
     setSentKey(partial.key)
   }
 
   const teammates = Object.values(match.connectedPlayers).filter((player) => player.teamId === teamId).length || 1
+  const bossPoints = Math.max(1, Math.round(bossAnswerPoints(teammates)))
 
   return (
     <div className="relative mt-6">
@@ -263,7 +268,7 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
           <h2 className={`font-display text-3xl ${scrambled ? 'scramble-glitch' : ''}`}>{question.text}</h2>
           <p className="text-sm text-paper/70">
             {phase.minigame === 'boss'
-              ? `Two answers at a time. Correct deals ~${(BOSS_HIT_PERCENT / teammates).toFixed(1)}% HP to the other fighter and scores ${Math.max(1, Math.round(100 / teammates))}. A miss hurts your own fighter; two misses freeze this Chromebook.`
+              ? `Two answers at a time. Correct deals ~${(BOSS_HIT_PERCENT / teammates).toFixed(1)}% HP to the other fighter and scores ${bossPoints}. A miss hurts your own fighter and costs ${bossPoints} points; two misses freeze this Chromebook.`
               : `Four answers on screen — only one is right. Correct is worth ${Math.max(1, Math.round(100 / teammates))} and charges your personal power (${myCharge}/${SABOTAGE_CHARGE_READY}).`}
           </p>
           {phase.minigame === 'sabotage' && phase.sabotage ? (
@@ -296,14 +301,24 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
             correctOption={question.choices[question.correctIndex] ?? null}
             onPick={(label, choiceIndex) => {
               if (bossFrozen || bossKo) return
-              void send({
-                kind: phase.minigame === 'boss' ? 'boss' : 'sabotage',
-                key: question.key,
-                choice: label,
-                choiceIndex,
-                wagerPercent: null,
-              })
-              if (choiceIndex === question.correctIndex) setIndex((value) => value + 1)
+              const correct = choiceIndex === question.correctIndex
+              const bossFeedback =
+                phase.minigame === 'boss'
+                  ? correct
+                    ? `Hit — +${bossPoints} points`
+                    : `Miss — −${bossPoints} points`
+                  : undefined
+              void send(
+                {
+                  kind: phase.minigame === 'boss' ? 'boss' : 'sabotage',
+                  key: question.key,
+                  choice: label,
+                  choiceIndex,
+                  wagerPercent: null,
+                },
+                bossFeedback,
+              )
+              if (correct) setIndex((value) => value + 1)
             }}
           />
         </div>
@@ -318,8 +333,18 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
       {liveEffects.some((effect) => effect.type === 'heist' && effect.againstTeamId === teamId) ? (
         <p className="mt-4 text-xl text-gold">Point Heist — 15% of your team score just changed hands.</p>
       ) : null}
-      {sent && ((sentKey === 'wager' && !phase.wager?.questionRevealed) || sentKey === 'wager-lock' || (phase.act === 2 && (sentKey === 'relay' || sentKey === question?.key || sentKey?.startsWith('blizzard') || sentKey?.startsWith('scramble') || sentKey?.startsWith('heist')))) ? (
-        <p className="mt-4 text-sm text-tide">{sent}</p>
+      {sent &&
+      (sent.startsWith('Hit') ||
+        sent.startsWith('Miss') ||
+        (sentKey === 'wager' && !phase.wager?.questionRevealed) ||
+        sentKey === 'wager-lock' ||
+        (phase.act === 2 &&
+          (sentKey === 'relay' ||
+            sentKey === question?.key ||
+            sentKey?.startsWith('blizzard') ||
+            sentKey?.startsWith('scramble') ||
+            sentKey?.startsWith('heist')))) ? (
+        <p className={`mt-4 text-sm ${sent.startsWith('Miss') ? 'text-coral font-semibold' : 'text-tide'}`}>{sent}</p>
       ) : null}
     </div>
   )
