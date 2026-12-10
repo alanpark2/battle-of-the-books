@@ -146,16 +146,29 @@ export interface PhaseState {
   } | null
   boss: {
     pool: PoolQuestion[]
+    /** Remaining health for team A / B avatars (Street Fighter duel). */
+    hpA: number
+    hpB: number
+    maxHp: number
+    /** Damage taken meters (maxHp - hp). Kept for host summaries. */
     damageA: number
     damageB: number
     bossName: string
     bossId: string
+    /** Set when one avatar hits 0 HP. */
+    winnerSide: 'A' | 'B' | null
+    /** Consecutive wrong answers per Chromebook player id. */
+    missStreak: Record<string, number>
+    /** Epoch ms until which that Chromebook is frozen after two misses. */
+    frozenUntil: Record<string, number>
     lastHits: Array<{
       playerName: string
       teamId: string
       teamName: string
       amount: number
       at: number
+      kind: 'hit' | 'miss'
+      targetSide: 'A' | 'B'
     }>
   } | null
   sabotage: {

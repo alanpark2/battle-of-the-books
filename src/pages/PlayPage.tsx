@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { BookCover, coverForTitle } from '../components/BookCover.tsx'
+import { BOSS_HIT_PERCENT } from '../lib/bossFight.ts'
 import { booksForMode, shelfNoun, usesTopics } from '../lib/books.ts'
 import { SABOTAGE_CHARGE_READY } from '../lib/constants.ts'
 import { useCountdown, useDoc, useQuery } from '../lib/hooks.ts'
@@ -154,6 +155,10 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
   const scrambled = Boolean(effectOnMe?.type === 'scramble')
   const myCharge = phase.sabotage?.playerMeters?.[id] ?? 0
   const heistMine = liveEffects.find((effect) => effect.type === 'heist' && effect.byPlayerId === id)
+  const bossFrozenUntil = phase.boss?.frozenUntil?.[id] ?? 0
+  const bossFrozen = Boolean(phase.minigame === 'boss' && bossFrozenUntil > now)
+  const bossFreezeLeft = useCountdown(bossFrozen ? bossFrozenUntil : null)
+  const bossKo = Boolean(phase.boss?.winnerSide)
 
   useEffect(() => {
     setIndex(0)
@@ -196,6 +201,17 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
         </button>
       ) : null}
       {heistMine ? <HeistFlight amount={heistMine.heistAmount ?? 0} /> : null}
+      {bossFrozen ? (
+        <div className="absolute inset-0 z-30 grid place-items-center rounded-3xl bg-[#1a0508]/95 px-6 text-center text-paper">
+          <div>
+            <p className="text-sm uppercase tracking-[0.2em] text-coral">Fatal wound</p>
+            <p className="mt-3 font-display text-7xl tabular-nums text-coral">
+              {bossFreezeLeft === null ? '…' : Math.max(1, Math.ceil(bossFreezeLeft / 1000))}
+            </p>
+            <p className="mt-3 text-xl">Two misses in a row. This Chromebook is down.</p>
+          </div>
+        </div>
+      ) : null}
       {match.status === 'completed' ? (
         <p className="font-display text-4xl">Match over. Watch the bracket on the big screen.</p>
       ) : null}
@@ -235,7 +251,10 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
           )}
         </div>
       ) : null}
-      {phase.act === 2 && question && (phase.minigame === 'boss' || phase.minigame === 'sabotage') ? (
+      {phase.act === 2 && bossKo ? (
+        <Waiting title="K.O." copy="Eyes on the big screen. Your host will continue to Act 3." />
+      ) : null}
+      {phase.act === 2 && question && !bossKo && (phase.minigame === 'boss' || phase.minigame === 'sabotage') ? (
         <div className={scrambled ? 'scramble space-y-3' : 'space-y-3'}>
           {scrambled ? <p className="scramble-banner">Scramble! Answers bounce — keep tapping</p> : null}
           <p className="text-sm uppercase tracking-[0.16em] text-gold">
@@ -243,9 +262,9 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
           </p>
           <h2 className={`font-display text-3xl ${scrambled ? 'scramble-glitch' : ''}`}>{question.text}</h2>
           <p className="text-sm text-paper/70">
-            {phase.minigame === 'sabotage'
-              ? `Four answers on screen — only one is right. Correct is worth ${Math.max(1, Math.round(100 / teammates))} and charges your personal power (${myCharge}/${SABOTAGE_CHARGE_READY}).`
-              : `Two answers at a time. A miss brings in the next choice. Correct is worth ${Math.max(1, Math.round(100 / teammates))} for a team of ${teammates}.`}
+            {phase.minigame === 'boss'
+              ? `Two answers at a time. Correct deals ~${(BOSS_HIT_PERCENT / teammates).toFixed(1)}% HP to the other fighter and scores ${Math.max(1, Math.round(100 / teammates))}. A miss hurts your own fighter; two misses freeze this Chromebook.`
+              : `Four answers on screen — only one is right. Correct is worth ${Math.max(1, Math.round(100 / teammates))} and charges your personal power (${myCharge}/${SABOTAGE_CHARGE_READY}).`}
           </p>
           {phase.minigame === 'sabotage' && phase.sabotage ? (
             <Power
@@ -276,6 +295,7 @@ function Live({ match, teamId, name, playerId }: { match: Match; teamId: string;
             options={question.choices}
             correctOption={question.choices[question.correctIndex] ?? null}
             onPick={(label, choiceIndex) => {
+              if (bossFrozen || bossKo) return
               void send({
                 kind: phase.minigame === 'boss' ? 'boss' : 'sabotage',
                 key: question.key,

@@ -5,7 +5,7 @@ import { BookCover, coverForTitle } from '../components/BookCover.tsx'
 import { BracketBoard } from '../components/BracketBoard.tsx'
 import { Confetti } from '../components/Confetti.tsx'
 import { StreakScore } from '../components/StreakScore.tsx'
-import { bossVillainById } from '../lib/bosses.ts'
+import { BOSS_MAX_HP } from '../lib/bossFight.ts'
 import { booksForMode, shelfNoun, usesTopics } from '../lib/books.ts'
 import { MINIGAME_LABEL } from '../lib/constants.ts'
 import { useCountdown, useDoc, useQuery } from '../lib/hooks.ts'
@@ -193,10 +193,10 @@ function MatchStage({
           <BossPanel
             nameA={a}
             nameB={b}
-            damageA={phase.boss.damageA}
-            damageB={phase.boss.damageB}
-            title={phase.boss.bossName}
-            bossId={phase.boss.bossId}
+            hpA={phase.boss.hpA ?? Math.max(0, (phase.boss.maxHp ?? BOSS_MAX_HP) - phase.boss.damageA)}
+            hpB={phase.boss.hpB ?? Math.max(0, (phase.boss.maxHp ?? BOSS_MAX_HP) - phase.boss.damageB)}
+            maxHp={phase.boss.maxHp ?? BOSS_MAX_HP}
+            winnerSide={phase.boss.winnerSide ?? null}
             lastHits={phase.boss.lastHits ?? []}
           />
         ) : null}
@@ -321,93 +321,162 @@ function Wheel({
 function BossPanel({
   nameA,
   nameB,
-  damageA,
-  damageB,
-  title,
-  bossId,
+  hpA,
+  hpB,
+  maxHp,
+  winnerSide,
   lastHits,
 }: {
   nameA: string
   nameB: string
-  damageA: number
-  damageB: number
-  title: string
-  bossId?: string
-  lastHits: Array<{ playerName: string; teamName: string; amount: number; at: number }>
+  hpA: number
+  hpB: number
+  maxHp: number
+  winnerSide: 'A' | 'B' | null
+  lastHits: Array<{
+    playerName: string
+    teamName: string
+    amount: number
+    at: number
+    kind?: 'hit' | 'miss'
+    targetSide?: 'A' | 'B'
+  }>
 }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 500)
+    const timer = window.setInterval(() => setNow(Date.now()), 200)
     return () => window.clearInterval(timer)
   }, [])
-  const total = damageA + damageB
-  const left = Math.max(6, 100 - Math.min(100, total / 3))
-  const villain = bossVillainById(bossId)
-  const recent = lastHits.filter((hit) => now - hit.at < 8000).slice(0, 4)
+  const recent = lastHits.filter((hit) => now - hit.at < 9000).slice(0, 5)
+  const latest = recent[0] ?? null
+  const attackingA = Boolean(latest && latest.kind === 'hit' && latest.targetSide === 'B' && now - latest.at < 650)
+  const attackingB = Boolean(latest && latest.kind === 'hit' && latest.targetSide === 'A' && now - latest.at < 650)
+  const hurtA = Boolean(latest && latest.targetSide === 'A' && now - latest.at < 550)
+  const hurtB = Boolean(latest && latest.targetSide === 'B' && now - latest.at < 550)
+  const pctA = Math.max(0, Math.min(100, (hpA / Math.max(1, maxHp)) * 100))
+  const pctB = Math.max(0, Math.min(100, (hpB / Math.max(1, maxHp)) * 100))
   return (
-    <div className="w-full max-w-4xl text-center">
-      <p className="text-sm uppercase tracking-[0.2em] text-gold">{title || villain.name}</p>
-      <p className="mt-1 text-sm text-paper/70">{villain.blurb}</p>
-      <div className="relative mx-auto mt-4 flex max-w-xl flex-col items-center">
-        <BossSilhouette bossId={villain.id} />
-        <div className="pointer-events-none absolute inset-x-0 top-6 flex flex-col items-center gap-2">
+    <div className="fighter-arena relative w-full max-w-5xl overflow-hidden rounded-[2rem] border border-white/15 px-4 py-5 sm:px-8">
+      <div className="fighter-arena-glow pointer-events-none absolute inset-0" aria-hidden />
+      <div className="relative z-10 grid grid-cols-[1fr_auto_1fr] items-end gap-3">
+        <FighterHud name={nameA} pct={pctA} align="left" ko={hpA <= 0} />
+        <p className="pb-2 text-center font-display text-4xl tracking-[0.12em] text-gold">VS</p>
+        <FighterHud name={nameB} pct={pctB} align="right" ko={hpB <= 0} />
+      </div>
+      <div className="relative z-10 mt-4 grid min-h-[42vh] grid-cols-2 items-end gap-2 sm:gap-8">
+        <FighterAvatar
+          src="/fighters/team-a.jpg"
+          alt={nameA}
+          side="A"
+          attacking={attackingA}
+          hurt={hurtA}
+          ko={hpA <= 0}
+        />
+        <FighterAvatar
+          src="/fighters/team-b.jpg"
+          alt={nameB}
+          side="B"
+          attacking={attackingB}
+          hurt={hurtB}
+          ko={hpB <= 0}
+        />
+      </div>
+      <div className="relative z-10 mt-4 flex min-h-16 flex-col items-center justify-center gap-2">
+        {winnerSide ? (
+          <motion.p
+            className="font-display text-5xl text-gold"
+            initial={{ scale: 0.8, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+          >
+            K.O. · {winnerSide === 'A' ? nameA : nameB} wins
+          </motion.p>
+        ) : (
+          <p className="text-lg text-paper/80">Chromebooks deal the hits. Wrong answers hurt your own fighter.</p>
+        )}
+        <div className="flex flex-wrap justify-center gap-2">
           {recent.map((hit) => (
             <motion.p
-              key={`${hit.at}-${hit.playerName}`}
-              className="rounded-full bg-black/50 px-4 py-1 text-lg text-gold"
-              initial={{ opacity: 0, y: 12, scale: 0.9 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
+              key={`${hit.at}-${hit.playerName}-${hit.kind ?? 'hit'}`}
+              className={`rounded-full px-3 py-1 text-sm ${hit.kind === 'miss' ? 'bg-coral/80 text-paper' : 'bg-black/55 text-gold'}`}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
             >
-              {hit.playerName} · {hit.teamName} · +{Math.round(hit.amount)}
+              {hit.playerName}
+              {hit.kind === 'miss' ? ' misfire' : ' hit'} · {Math.round(hit.amount)}
             </motion.p>
           ))}
         </div>
-      </div>
-      <p className="mt-2 text-lg">Questions are on the Chromebooks.</p>
-      <div className="mx-auto mt-4 h-8 max-w-xl overflow-hidden rounded-full bg-white/10">
-        <div className="h-full bg-white transition-[width] duration-500" style={{ width: `${left}%` }} />
-      </div>
-      <p className="mt-2 text-sm">Still standing</p>
-      <div className="mt-8 grid grid-cols-2 gap-6">
-        <Meter label={nameA} value={Math.min(100, damageA)} />
-        <Meter label={nameB} value={Math.min(100, damageB)} />
       </div>
     </div>
   )
 }
 
-function BossSilhouette({ bossId }: { bossId: string }) {
-  // Distinct cloak / horn / hood outlines so each villain reads differently at gym distance.
-  const shape =
-    bossId === 'darth-reader' || bossId === 'dr-doompage'
-      ? 'polygon(18% 92%, 28% 48%, 22% 28%, 38% 8%, 62% 8%, 78% 28%, 72% 48%, 82% 92%)'
-      : bossId === 'lord-foldemort' || bossId === 'voldemark'
-        ? 'polygon(22% 94%, 30% 52%, 18% 34%, 34% 12%, 50% 4%, 66% 12%, 82% 34%, 70% 52%, 78% 94%)'
-        : bossId === 'shelf-gollum' || bossId === 'the-bookinator'
-          ? 'polygon(26% 94%, 34% 58%, 24% 40%, 40% 18%, 60% 18%, 76% 40%, 66% 58%, 74% 94%)'
-          : bossId === 'captain-hookmark' || bossId === 'lex-librarian'
-            ? 'polygon(20% 94%, 28% 50%, 16% 30%, 42% 10%, 70% 16%, 84% 36%, 72% 54%, 80% 94%)'
-            : 'polygon(24% 94%, 32% 54%, 20% 36%, 36% 14%, 64% 14%, 80% 36%, 68% 54%, 76% 94%)'
-
+function FighterHud({
+  name,
+  pct,
+  align,
+  ko,
+}: {
+  name: string
+  pct: number
+  align: 'left' | 'right'
+  ko: boolean
+}) {
   return (
-    <div className="relative h-56 w-56 sm:h-64 sm:w-64" aria-hidden>
-      <div
-        className="absolute inset-0 bg-gradient-to-b from-[#1a1024] via-[#05030a] to-black opacity-95"
-        style={{ clipPath: shape, filter: 'drop-shadow(0 0 18px rgba(212, 175, 55, 0.25))' }}
-      />
-      <span className="boss-eye absolute top-[34%] left-[36%] size-4 rounded-full bg-[#ffd76a] shadow-[0_0_16px_#ffd76a]" />
-      <span
-        className="boss-eye absolute top-[34%] right-[36%] size-4 rounded-full bg-[#ffd76a] shadow-[0_0_16px_#ffd76a]"
-        style={{ animationDelay: '0.35s' }}
-      />
-      <style>{`
-        @keyframes boss-blink {
-          0%, 92%, 100% { transform: scaleY(1); opacity: 1; }
-          94%, 96% { transform: scaleY(0.12); opacity: 0.35; }
-        }
-        .boss-eye { animation: boss-blink 3.6s infinite; transform-origin: center; }
-      `}</style>
+    <div className={align === 'right' ? 'text-right' : 'text-left'}>
+      <p className="truncate font-display text-2xl sm:text-3xl">{name}</p>
+      <div className="mt-2 h-5 overflow-hidden rounded-full border border-white/25 bg-black/45">
+        <div
+          className={`h-full transition-[width] duration-300 ${ko ? 'bg-coral' : align === 'left' ? 'bg-[#4f8cff]' : 'bg-[#ff5a5a]'}`}
+          style={{
+            width: `${pct}%`,
+            marginLeft: align === 'right' ? `${100 - pct}%` : undefined,
+          }}
+        />
+      </div>
+      <p className="mt-1 text-xs uppercase tracking-[0.16em] text-paper/60">{Math.round(pct)}% HP</p>
     </div>
+  )
+}
+
+function FighterAvatar({
+  src,
+  alt,
+  side,
+  attacking,
+  hurt,
+  ko,
+}: {
+  src: string
+  alt: string
+  side: 'A' | 'B'
+  attacking: boolean
+  hurt: boolean
+  ko: boolean
+}) {
+  const poke = side === 'A' ? 28 : -28
+  return (
+    <motion.div
+      className={`fighter-idle relative mx-auto w-[min(42vw,20rem)] ${ko ? 'fighter-ko' : ''}`}
+      animate={
+        ko
+          ? { y: 36, rotate: side === 'A' ? -12 : 12, opacity: 0.55 }
+          : attacking
+            ? { x: poke, y: -10, scale: 1.04 }
+            : hurt
+              ? { x: side === 'A' ? -14 : 14, rotate: side === 'A' ? -4 : 4 }
+              : { x: 0, y: 0, scale: 1 }
+      }
+      transition={{ type: 'spring', stiffness: 420, damping: 18 }}
+    >
+      <img
+        src={src}
+        alt={alt}
+        className="fighter-sprite max-h-[46vh] w-full object-contain drop-shadow-[0_18px_30px_rgba(0,0,0,0.55)]"
+        draggable={false}
+      />
+      {attacking ? <span className="fighter-impact" aria-hidden /> : null}
+    </motion.div>
   )
 }
 

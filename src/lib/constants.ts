@@ -7,7 +7,8 @@ export const POINTS = {
 
 export const ACT2_MS = {
   relay: 90_000,
-  boss: 60_000,
+  /** Safety cap; Boss Rush usually ends earlier on KO. */
+  boss: 120_000,
   sabotage: 90_000,
 } as const
 
