@@ -392,11 +392,13 @@ function Console() {
               </div>
               {active.phaseState.boss ? (
                 <p className="text-sm">
-                  {active.phaseState.boss.bossName}: damage {Math.round(active.phaseState.boss.damageA)} – {Math.round(active.phaseState.boss.damageB)}.
-                  A correct answer deals 100 ÷ players on that team.
-                  {active.phaseState.boss.lastHits?.[0]
-                    ? ` Latest hit: ${active.phaseState.boss.lastHits[0].playerName} (${active.phaseState.boss.lastHits[0].teamName}).`
-                    : ''}
+                  Fighter HP {Math.round(active.phaseState.boss.hpA ?? 100)} – {Math.round(active.phaseState.boss.hpB ?? 100)}.
+                  Correct hits deal 5% ÷ players on that team to the other avatar; misses hurt your own.
+                  {active.phaseState.boss.winnerSide
+                    ? ` K.O. — Team ${active.phaseState.boss.winnerSide} wins.`
+                    : active.phaseState.boss.lastHits?.[0]
+                      ? ` Latest: ${active.phaseState.boss.lastHits[0].playerName} (${active.phaseState.boss.lastHits[0].kind === 'miss' ? 'misfire' : 'hit'}).`
+                      : ''}
                 </p>
               ) : null}
               {active.phaseState.sabotage ? <p className="text-sm">Power meters {Math.round(active.phaseState.sabotage.meterA)}% – {Math.round(active.phaseState.sabotage.meterB)}%. Full meter unlocks Blizzard, Scramble, or a 15% Point Heist.</p> : null}
@@ -715,9 +717,9 @@ function actBriefing(act: 1 | 2 | 3, wager: boolean, minigame: string | null, mo
       return {
         title: 'Act 2 · Boss Rush',
         device: 'Chromebooks — tap answer buttons',
-        answer: 'Two choices at a time; a miss slides in the next choice. No typing. No buzzer.',
-        teamwork: 'Everyone plays on their own Chromebook. Correct taps deal damage (100 ÷ connected players on that team).',
-        host: 'Spin → Start. Watch damage on screen. You do not award points by hand. Continue to Act 3 when ready.',
+        answer: 'Two choices at a time; a miss slides in the next choice. Wrong answers hurt your own fighter. Two misses in a row freeze that Chromebook for 10 seconds.',
+        teamwork: 'Street Fighter duel: each team has an avatar with equal HP. Correct answers score points and damage the other avatar (5% ÷ team size). First to KO wins the round.',
+        host: 'Spin → Start. Watch the HP bars. Round ends on K.O. (or the safety timer). Continue to Act 3 when ready.',
       }
     }
     if (minigame === 'sabotage') {

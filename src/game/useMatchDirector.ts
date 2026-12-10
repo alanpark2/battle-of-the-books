@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { applyMatchResult, standingsFromTeams } from '../lib/bracket.ts'
 import { adoptBookLabels } from '../lib/bookTitleSync.ts'
 import { pickBossVillain } from '../lib/bosses.ts'
+import { BOSS_FREEZE_MS, BOSS_MAX_HP, bossHitDamage } from '../lib/bossFight.ts'
 import { BOOK_TITLES } from '../lib/books.ts'
 import { ACT2_MS, POINTS, SABOTAGE_MS, SCRAMBLE_MS, SHOT_CLOCK_MS, WAGER_ANSWER_MS } from '../lib/constants.ts'
 import { pickSpread, rapidQuestions, relayAssignments, toPool } from '../lib/pick.ts'
@@ -385,11 +386,102 @@ export function useMatchDirector(
 
     if ((answer.kind === 'boss' || answer.kind === 'sabotage') && phase.act === 2 && answer.choiceIndex !== null) {
       const keys = answer.kind === 'boss' ? secrets.bossKeys : secrets.sabotageKeys
-      if (!keys || keys[answer.key] !== answer.choiceIndex) return
+      if (!keys || keys[answer.key] === undefined) return
+      const correct = keys[answer.key] === answer.choiceIndex
+      const count = activeCount(current, teamsRef.current, answer.teamId)
+
+      if (answer.kind === 'boss' && phase.boss) {
+        if (phase.boss.winnerSide) return
+        const frozenUntil = phase.boss.frozenUntil?.[answer.playerId] ?? 0
+        if (frozenUntil > Date.now()) return
+        const hit = bossHitDamage(count, phase.boss.maxHp || BOSS_MAX_HP)
+        if (correct) {
+          if (secrets.graded.includes(pair)) return
+          secrets.graded = [...secrets.graded, pair]
+          remember(secrets)
+          const points = 100 / count
+          edit((next) => {
+            const boss = next.phaseState.boss
+            if (!boss || boss.winnerSide) return
+            const onA = answer.teamId === next.teamAId
+            if (onA) {
+              next.scoreA += points
+              bumpExclusiveStreak(next, 'A')
+              boss.hpB = Math.max(0, boss.hpB - hit)
+            } else {
+              next.scoreB += points
+              bumpExclusiveStreak(next, 'B')
+              boss.hpA = Math.max(0, boss.hpA - hit)
+            }
+            boss.damageA = Math.max(0, boss.maxHp - boss.hpA)
+            boss.damageB = Math.max(0, boss.maxHp - boss.hpB)
+            boss.missStreak = { ...(boss.missStreak ?? {}), [answer.playerId]: 0 }
+            const teamName = (onA ? next.teamAName : next.teamBName) || (onA ? 'Team A' : 'Team B')
+            const targetSide: 'A' | 'B' = onA ? 'B' : 'A'
+            boss.lastHits = [
+              {
+                playerName: answer.playerName,
+                teamId: answer.teamId,
+                teamName,
+                amount: hit,
+                at: Date.now(),
+                kind: 'hit' as const,
+                targetSide,
+              },
+              ...(boss.lastHits ?? []),
+            ].slice(0, 8)
+            if (boss.hpA <= 0 || boss.hpB <= 0) {
+              boss.winnerSide = boss.hpA <= 0 ? 'B' : 'A'
+              next.phaseState.minigameEndsAt = Date.now()
+              next.phaseState.timerEndsAt = null
+            }
+          }, false)
+        } else {
+          edit((next) => {
+            const boss = next.phaseState.boss
+            if (!boss || boss.winnerSide) return
+            const onA = answer.teamId === next.teamAId
+            if (onA) boss.hpA = Math.max(0, boss.hpA - hit)
+            else boss.hpB = Math.max(0, boss.hpB - hit)
+            boss.damageA = Math.max(0, boss.maxHp - boss.hpA)
+            boss.damageB = Math.max(0, boss.maxHp - boss.hpB)
+            const streak = (boss.missStreak?.[answer.playerId] ?? 0) + 1
+            const missStreak = { ...(boss.missStreak ?? {}), [answer.playerId]: streak }
+            const frozenUntilMap = { ...(boss.frozenUntil ?? {}) }
+            if (streak >= 2) {
+              missStreak[answer.playerId] = 0
+              frozenUntilMap[answer.playerId] = Date.now() + BOSS_FREEZE_MS
+            }
+            boss.missStreak = missStreak
+            boss.frozenUntil = frozenUntilMap
+            const teamName = (onA ? next.teamAName : next.teamBName) || (onA ? 'Team A' : 'Team B')
+            const targetSide: 'A' | 'B' = onA ? 'A' : 'B'
+            boss.lastHits = [
+              {
+                playerName: answer.playerName,
+                teamId: answer.teamId,
+                teamName,
+                amount: hit,
+                at: Date.now(),
+                kind: 'miss' as const,
+                targetSide,
+              },
+              ...(boss.lastHits ?? []),
+            ].slice(0, 8)
+            if (boss.hpA <= 0 || boss.hpB <= 0) {
+              boss.winnerSide = boss.hpA <= 0 ? 'B' : 'A'
+              next.phaseState.minigameEndsAt = Date.now()
+              next.phaseState.timerEndsAt = null
+            }
+          }, false)
+        }
+        return
+      }
+
+      if (!correct) return
       if (secrets.graded.includes(pair)) return
       secrets.graded = [...secrets.graded, pair]
       remember(secrets)
-      const count = activeCount(current, teamsRef.current, answer.teamId)
       const gain = 100 / count
       edit((next) => {
         const onA = answer.teamId === next.teamAId
@@ -399,21 +491,6 @@ export function useMatchDirector(
         } else {
           next.scoreB += gain
           bumpExclusiveStreak(next, 'B')
-        }
-        if (answer.kind === 'boss' && next.phaseState.boss) {
-          if (onA) next.phaseState.boss.damageA += gain
-          else next.phaseState.boss.damageB += gain
-          const teamName = (onA ? next.teamAName : next.teamBName) || (onA ? 'Team A' : 'Team B')
-          next.phaseState.boss.lastHits = [
-            {
-              playerName: answer.playerName,
-              teamId: answer.teamId,
-              teamName,
-              amount: gain,
-              at: Date.now(),
-            },
-            ...(next.phaseState.boss.lastHits ?? []),
-          ].slice(0, 6)
         }
         if (answer.kind === 'sabotage' && next.phaseState.sabotage) {
           if (onA) next.phaseState.sabotage.meterA = Math.min(100, next.phaseState.sabotage.meterA + gain)
@@ -684,10 +761,16 @@ export function useMatchDirector(
           const villain = pickBossVillain(Date.now())
           next.phaseState.boss = {
             pool: built.pool,
+            hpA: BOSS_MAX_HP,
+            hpB: BOSS_MAX_HP,
+            maxHp: BOSS_MAX_HP,
             damageA: 0,
             damageB: 0,
             bossName: villain.name,
             bossId: villain.id,
+            winnerSide: null,
+            missStreak: {},
+            frozenUntil: {},
             lastHits: [],
           }
         } else {

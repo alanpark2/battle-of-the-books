@@ -597,3 +597,72 @@ select {
     animation: none;
   }
 }
+
+/* Boss Rush Street Fighter arena */
+.fighter-arena {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgb(255 210 74 / 16%), transparent 46%),
+    linear-gradient(180deg, rgb(12 18 32 / 70%) 0%, rgb(8 10 18 / 88%) 55%, rgb(3 5 10 / 94%) 100%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 8%);
+}
+
+.fighter-arena-glow {
+  background:
+    radial-gradient(circle at 22% 78%, rgb(79 140 255 / 22%), transparent 34%),
+    radial-gradient(circle at 78% 78%, rgb(255 90 90 / 20%), transparent 34%);
+}
+
+.fighter-idle {
+  animation: fighter-bob 1.15s ease-in-out infinite;
+  transform-origin: 50% 100%;
+}
+
+.fighter-idle:nth-child(2) {
+  animation-delay: -0.45s;
+}
+
+.fighter-ko {
+  animation: none;
+  filter: grayscale(0.35) brightness(0.75);
+}
+
+.fighter-impact {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgb(255 255 255 / 85%), rgb(255 210 74 / 0%) 70%);
+  transform: translate(-50%, -50%);
+  animation: fighter-flash 0.45s ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes fighter-bob {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -10px;
+  }
+}
+
+@keyframes fighter-flash {
+  0% {
+    opacity: 0.95;
+    scale: 0.55;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.6;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fighter-idle,
+  .fighter-impact {
+    animation: none;
+  }
+}
