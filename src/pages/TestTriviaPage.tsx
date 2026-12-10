@@ -32,8 +32,8 @@ function Hub() {
   return (
     <div className="space-y-8">
       <div>
-        <p className="text-sm uppercase tracking-[0.18em] text-teal">Program owner</p>
-        <h1 className="font-display text-5xl">Test trivia</h1>
+        <p className="text-sm uppercase tracking-[0.18em] text-teal">Test trivia</p>
+        <h1 className="font-display text-5xl">Overview</h1>
         <p className="mt-3 max-w-2xl text-lg text-ink/75">
           Admin tools for Demo and History shelves, CSV question banks, and the adult-reader roster. Live tournament claims stay on Adult readers.
         </p>
