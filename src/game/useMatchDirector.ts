@@ -867,11 +867,47 @@ export function useMatchDirector(
         next.phaseState.minigame = null
         next.phaseState.minigameStarted = false
         next.phaseState.minigameEndsAt = null
+        next.phaseState.relay = null
+        next.phaseState.boss = null
+        next.phaseState.sabotage = null
+        next.phaseState.wheelSpinning = false
+        next.phaseState.wheelResult = null
+        next.phaseState.spinStartedAt = null
         next.phaseState.question = null
         next.phaseState.answerReveal = null
         next.phaseState.timerEndsAt = null
       })
       window.setTimeout(() => stageNextQuestion(3), 0)
+    },
+    /** History mode only: finish the current Act 2 game and spin again without leaving Act 2. */
+    anotherMinigame() {
+      const current = liveRef.current
+      if (!current || current.mode !== 'history') return
+      if (current.phaseState.act !== 2 || !current.phaseState.minigameStarted) return
+      const secrets = secretsRef.current
+      secrets.relayAnswer = undefined
+      secrets.bossKeys = undefined
+      secrets.sabotageKeys = undefined
+      secrets.graded = []
+      secrets.crib = 'Spin again for another History minigame. Scores from the last game stay.'
+      remember(secrets, true)
+      clearPending('History class: spin again for another minigame, or Continue to Act 3 when you are done.')
+      edit((next) => {
+        next.currentAct = 2
+        next.phaseState.act = 2
+        next.phaseState.minigame = null
+        next.phaseState.minigameStarted = false
+        next.phaseState.minigameEndsAt = null
+        next.phaseState.relay = null
+        next.phaseState.boss = null
+        next.phaseState.sabotage = null
+        next.phaseState.wheelSpinning = false
+        next.phaseState.wheelResult = null
+        next.phaseState.spinStartedAt = null
+        next.phaseState.question = null
+        next.phaseState.answerReveal = null
+        next.phaseState.timerEndsAt = null
+      })
     },
     revealAct3() {
       const current = liveRef.current

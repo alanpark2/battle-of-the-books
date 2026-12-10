@@ -390,6 +390,15 @@ function Console() {
                     Next relay question
                   </Button>
                 ) : null}
+                {mode === 'history' ? (
+                  <Button
+                    className="h-12 bg-teal text-paper hover:bg-teal/90"
+                    disabled={!active.phaseState.minigameStarted}
+                    onClick={director.anotherMinigame}
+                  >
+                    Another minigame
+                  </Button>
+                ) : null}
                 <Button className="h-12" variant="outline" onClick={director.endMinigame}>Continue to Act 3</Button>
               </div>
               <div className="space-y-2">
@@ -414,6 +423,11 @@ function Console() {
                   ))}
                 </div>
               </div>
+              {mode === 'history' ? (
+                <p className="text-sm text-ink/70">
+                  History only: when this minigame is finished, tap <strong>Another minigame</strong> to spin again and keep Act 2 scores, or <strong>Continue to Act 3</strong> when the class is ready for difficult questions.
+                </p>
+              ) : null}
               {active.phaseState.boss ? (
                 <p className="text-sm">
                   Fighter HP {Math.round(active.phaseState.boss.hpA ?? 100)} – {Math.round(active.phaseState.boss.hpB ?? 100)}.
@@ -762,7 +776,10 @@ function actBriefing(act: 1 | 2 | 3, wager: boolean, minigame: string | null, mo
         device: topicish ? `Chromebooks — tap ${noun} covers` : 'Chromebooks — tap book covers',
         answer: `Players tap ${noun} titles on their screens. No typing. No buzzer.`,
         teamwork: `Team race — first teammate to tap the real ${noun} title scores for the whole team (+150).`,
-        host: 'Spin → Start. Next prompt auto-deals after a lock; use Next relay question anytime. Continue to Act 3 when the timer ends.',
+        host:
+          mode === 'history'
+            ? 'Spin → Start. When finished, Another minigame spins again (scores keep), or Continue to Act 3.'
+            : 'Spin → Start. Next prompt auto-deals after a lock; use Next relay question anytime. Continue to Act 3 when the timer ends.',
       }
     }
     if (minigame === 'boss') {
@@ -771,7 +788,10 @@ function actBriefing(act: 1 | 2 | 3, wager: boolean, minigame: string | null, mo
         device: 'Chromebooks — tap answer buttons',
         answer: 'Two choices at a time; a miss slides in the next choice. Wrong answers hurt your own fighter. Two misses in a row freeze that Chromebook for 10 seconds.',
         teamwork: 'Street Fighter duel: each team has an avatar with equal HP. Correct answers score points and damage the other avatar (5% ÷ team size). First to KO wins the round.',
-        host: 'Spin → Start. Watch the HP bars. Round ends on K.O. (or the safety timer). Continue to Act 3 when ready.',
+        host:
+          mode === 'history'
+            ? 'Spin → Start. Watch the HP bars. When finished, Another minigame spins again (scores keep), or Continue to Act 3.'
+            : 'Spin → Start. Watch the HP bars. Round ends on K.O. (or the safety timer). Continue to Act 3 when ready.',
       }
     }
     if (minigame === 'sabotage') {
@@ -781,7 +801,10 @@ function actBriefing(act: 1 | 2 | 3, wager: boolean, minigame: string | null, mo
         answer: 'Four answers on screen; only one is correct. No typing. No buzzer.',
         teamwork:
           'Each Chromebook fills its own power bar (3 corrects). Blizzard/Scramble hit one chosen opponent; Heist steals 15% of the other team’s score.',
-        host: 'Spin → Start. Chromebooks grade themselves. Continue to Act 3 when ready.',
+        host:
+          mode === 'history'
+            ? 'Spin → Start. Chromebooks grade themselves. When finished, Another minigame spins again (scores keep), or Continue to Act 3.'
+            : 'Spin → Start. Chromebooks grade themselves. Continue to Act 3 when ready.',
       }
     }
     return {
@@ -791,7 +814,10 @@ function actBriefing(act: 1 | 2 | 3, wager: boolean, minigame: string | null, mo
         ? `Depends on the spin: ${noun} Relay taps titles; Boss / Plot Twist tap short answers. No buzzer.`
         : 'Depends on the spin: Book Relay taps titles; Boss / Plot Twist tap short answers. No buzzer.',
       teamwork: 'Relay is a team race. Boss and Plot Twist are every player on their own Chromebook for the team score.',
-      host: 'Spin randomly, or pick Relay / Boss / Plot Twist (wheel still spins on the projector). Then Start. Continue to Act 3 when the round is over.',
+      host:
+        mode === 'history'
+          ? 'Spin randomly, or pick Relay / Boss / Plot Twist (wheel still spins). Then Start. When finished, Another minigame spins again (scores keep), or Continue to Act 3.'
+          : 'Spin randomly, or pick Relay / Boss / Plot Twist (wheel still spins on the projector). Then Start. Continue to Act 3 when the round is over.',
     }
   }
   if (wager) {
