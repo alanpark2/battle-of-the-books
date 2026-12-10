@@ -108,6 +108,16 @@ export function DisplayPage() {
         <div className="px-6 py-10">
           <p className="text-sm uppercase tracking-[0.22em] text-gold">Battle of the Books · {mode}</p>
           <h1 className="mt-2 font-display text-5xl">Double elimination</h1>
+          <a
+            href="https://bems-botb.netlify.app/play"
+            target="_blank"
+            rel="noreferrer"
+            className="mt-6 inline-flex max-w-full items-center justify-center rounded-2xl border border-gold/50 bg-black/35 px-5 py-4 font-display leading-none text-gold underline-offset-8 transition hover:bg-black/50 hover:underline"
+            style={{ fontSize: 'clamp(2.4rem, 7.5vw, 6.5rem)' }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            bems-botb.netlify.app/play
+          </a>
           <div className="mt-8">
             <BracketBoard
               matches={shownMatches}
