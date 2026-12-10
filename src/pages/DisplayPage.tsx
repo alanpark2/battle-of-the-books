@@ -79,7 +79,7 @@ export function DisplayPage() {
   const shownMatches = board ?? matches.data
 
   return (
-    <div className="stage relative min-h-screen overflow-hidden text-paper" onClick={() => resumeAudio()}>
+    <div className="stage stage-projector relative min-h-screen overflow-hidden text-paper" onClick={() => resumeAudio()}>
       <button
         className="absolute top-4 right-4 z-40 rounded-full bg-white/10 p-3"
         onClick={(event) => {
@@ -109,7 +109,12 @@ export function DisplayPage() {
           <p className="text-sm uppercase tracking-[0.22em] text-gold">Battle of the Books · {mode}</p>
           <h1 className="mt-2 font-display text-5xl">Double elimination</h1>
           <div className="mt-8">
-            <BracketBoard matches={shownMatches} teams={teams.data} highlightId={active?.id} dark />
+            <BracketBoard
+              matches={shownMatches}
+              teams={teams.data}
+              highlightId={active?.status === 'active' ? active.id : null}
+              dark
+            />
           </div>
         </div>
       ) : null}
@@ -303,16 +308,16 @@ function Wheel({
         <div className="absolute inset-0 overflow-hidden rounded-full">
           <motion.div
             className="size-full"
-            style={{ background: 'conic-gradient(#ffffff 0 120deg, #d7b3ea 120deg 240deg, #2a0042 240deg 360deg)' }}
+            style={{ background: 'conic-gradient(#f8fafc 0 120deg, #ffd24a 120deg 240deg, #0ea5e9 240deg 360deg)' }}
             animate={{ rotate: result ? rotation : 0 }}
             transition={{ duration: spinning ? 4.2 : 0.2, ease: [0.12, 0.7, 0.08, 1] }}
           />
         </div>
       </div>
       <div className="mt-6 flex flex-wrap justify-center gap-3 text-sm">
-        <span className="rounded-full bg-white px-3 py-1 text-[#56007f]">{relayLabel}</span>
-        <span className="rounded-full bg-[#d7b3ea] px-3 py-1 text-[#2a0042]">Boss Rush</span>
-        <span className="rounded-full bg-[#2a0042] px-3 py-1 text-white">Plot Twist</span>
+        <span className="rounded-full bg-white px-3 py-1 font-semibold text-[#0b1220]">{relayLabel}</span>
+        <span className="rounded-full bg-[#ffd24a] px-3 py-1 font-semibold text-[#0b1220]">Boss Rush</span>
+        <span className="rounded-full bg-[#0ea5e9] px-3 py-1 font-semibold text-[#0b1220]">Plot Twist</span>
       </div>
       <p className="mt-4 font-display text-5xl">
         {result ? (result === 'relay' && topicish ? relayLabel : MINIGAME_LABEL[result]) : 'Spin it'}

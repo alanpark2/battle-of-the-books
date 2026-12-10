@@ -22,6 +22,11 @@ export function nextPowerOfTwo(n: number): number {
   return size
 }
 
+/** Ready to open: both sides filled, not a bye, still pending. */
+export function isPlayableMatch(match: Pick<Match, 'status' | 'teamAId' | 'teamBId' | 'isBye'>): boolean {
+  return match.status === 'pending' && Boolean(match.teamAId && match.teamBId) && !match.isBye
+}
+
 export function bracketSeedPositions(size: number): number[] {
   let seeds = [1, 2]
   while (seeds.length < size) {

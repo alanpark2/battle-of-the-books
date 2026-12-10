@@ -9,7 +9,7 @@ import { BracketBoard } from '../components/BracketBoard.tsx'
 import { HostStreakScores } from '../components/StreakScore.tsx'
 import { TeacherGate } from '../components/TeacherGate.tsx'
 import { useMatchDirector } from '../game/useMatchDirector.ts'
-import { generateDoubleElim } from '../lib/bracket.ts'
+import { generateDoubleElim, isPlayableMatch } from '../lib/bracket.ts'
 import { bookReaders, booksForMode, demoQuestionsForShelf, historyQuestionsForShelf, shelfNoun, usesTopics } from '../lib/books.ts'
 import { emptyPhase } from '../lib/phase.ts'
 import { makeRoomCode } from '../lib/pick.ts'
@@ -236,7 +236,7 @@ function Console() {
     }
   }
 
-  const playable = matches.data.filter((match) => match.status === 'pending' && match.teamAId && match.teamBId && !match.isBye)
+  const playable = matches.data.filter(isPlayableMatch)
   const players = Object.values(active?.connectedPlayers ?? {})
 
   return (
