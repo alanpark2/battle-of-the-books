@@ -5,7 +5,7 @@ import { BookCover, coverForTitle } from '../components/BookCover.tsx'
 import { BracketBoard } from '../components/BracketBoard.tsx'
 import { Confetti } from '../components/Confetti.tsx'
 import { StreakScore } from '../components/StreakScore.tsx'
-import { BOSS_MAX_HP } from '../lib/bossFight.ts'
+import { BOSS_MAX_HP, fighterPoseForSide, type FighterPose } from '../lib/bossFight.ts'
 import { booksForMode, shelfNoun, usesTopics } from '../lib/books.ts'
 import { MINIGAME_LABEL } from '../lib/constants.ts'
 import { useCountdown, useDoc, useQuery } from '../lib/hooks.ts'
@@ -433,8 +433,10 @@ function BossPanel({
   }, [])
   const recent = lastHits.filter((hit) => now - hit.at < 9000).slice(0, 5)
   const latest = recent[0] ?? null
-  const attackingA = Boolean(latest && latest.kind === 'hit' && latest.targetSide === 'B' && now - latest.at < 650)
-  const attackingB = Boolean(latest && latest.kind === 'hit' && latest.targetSide === 'A' && now - latest.at < 650)
+  const poseA = fighterPoseForSide('A', latest, now)
+  const poseB = fighterPoseForSide('B', latest, now)
+  const attackingA = poseA === 'punch'
+  const attackingB = poseB === 'punch'
   const hurtA = Boolean(latest && latest.targetSide === 'A' && now - latest.at < 550)
   const hurtB = Boolean(latest && latest.targetSide === 'B' && now - latest.at < 550)
   const pctA = Math.max(0, Math.min(100, (hpA / Math.max(1, maxHp)) * 100))
@@ -449,17 +451,19 @@ function BossPanel({
       </div>
       <div className="relative z-10 mt-4 grid min-h-[42vh] grid-cols-2 items-end gap-2 sm:gap-8">
         <FighterAvatar
-          src="/fighters/team-a.jpg"
+          sprites={TEAM_A_SPRITES}
           alt={nameA}
           side="A"
+          pose={poseA}
           attacking={attackingA}
           hurt={hurtA}
           ko={hpA <= 0}
         />
         <FighterAvatar
-          src="/fighters/team-b.jpg"
+          sprites={TEAM_B_SPRITES}
           alt={nameB}
           side="B"
+          pose={poseB}
           attacking={attackingB}
           hurt={hurtB}
           ko={hpB <= 0}
@@ -523,43 +527,65 @@ function FighterHud({
   )
 }
 
+const TEAM_A_SPRITES: Record<FighterPose, string> = {
+  idle: '/fighters/team-a-idle.png',
+  punch: '/fighters/team-a-punch.png',
+  kick: '/fighters/team-a-kick.png',
+}
+
+const TEAM_B_SPRITES: Record<FighterPose, string> = {
+  idle: '/fighters/team-b-idle.png',
+  punch: '/fighters/team-b-punch.png',
+  kick: '/fighters/team-b-kick.png',
+}
+
 function FighterAvatar({
-  src,
+  sprites,
   alt,
   side,
+  pose,
   attacking,
   hurt,
   ko,
 }: {
-  src: string
+  sprites: Record<FighterPose, string>
   alt: string
   side: 'A' | 'B'
+  pose: FighterPose
   attacking: boolean
   hurt: boolean
   ko: boolean
 }) {
   const poke = side === 'A' ? 28 : -28
+  const selfKick = pose === 'kick'
+  const action = !ko && (attacking || selfKick)
   return (
     <motion.div
-      className={`fighter-idle relative mx-auto w-[min(42vw,20rem)] ${ko ? 'fighter-ko' : ''}`}
+      className={`relative mx-auto w-[min(42vw,20rem)] ${ko ? 'fighter-ko' : action ? '' : 'fighter-idle'}`}
       animate={
         ko
           ? { y: 36, rotate: side === 'A' ? -12 : 12, opacity: 0.55 }
           : attacking
             ? { x: poke, y: -10, scale: 1.04 }
-            : hurt
-              ? { x: side === 'A' ? -14 : 14, rotate: side === 'A' ? -4 : 4 }
-              : { x: 0, y: 0, scale: 1 }
+            : selfKick
+              ? { y: -6, rotate: side === 'A' ? -8 : 8, scale: 1.02 }
+              : hurt
+                ? { x: side === 'A' ? -14 : 14, rotate: side === 'A' ? -4 : 4 }
+                : { x: 0, y: 0, scale: 1, rotate: 0 }
       }
       transition={{ type: 'spring', stiffness: 420, damping: 18 }}
     >
       <img
-        src={src}
+        src={sprites[pose]}
         alt={alt}
         className="fighter-sprite max-h-[46vh] w-full object-contain drop-shadow-[0_18px_30px_rgba(0,0,0,0.55)]"
         draggable={false}
       />
+      {/* Preload punch/kick so the first swap is snappy */}
+      <img src={sprites.punch} alt="" className="pointer-events-none absolute h-0 w-0 opacity-0" aria-hidden />
+      <img src={sprites.kick} alt="" className="pointer-events-none absolute h-0 w-0 opacity-0" aria-hidden />
       {attacking ? <span className="fighter-impact" aria-hidden /> : null}
+      {selfKick ? <span className="fighter-misfire" aria-hidden /> : null}
     </motion.div>
   )
 }
