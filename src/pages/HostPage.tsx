@@ -399,7 +399,19 @@ function Console() {
                     : ''}
                 </p>
               ) : null}
-              {active.phaseState.sabotage ? <p className="text-sm">Power meters {Math.round(active.phaseState.sabotage.meterA)}% – {Math.round(active.phaseState.sabotage.meterB)}%. Full meter unlocks Blizzard, Scramble, or a 15% Point Heist.</p> : null}
+              {active.phaseState.sabotage ? (
+                <p className="text-sm">
+                  Plot Twist: each Chromebook needs 3 correct answers for a personal power. Blizzard/Scramble pick one opponent; Heist steals 15% team score.
+                  Team ready signal {Math.round(active.phaseState.sabotage.meterA)}% – {Math.round(active.phaseState.sabotage.meterB)}%.
+                  {active.phaseState.sabotage.active && active.phaseState.sabotage.active.endsAt > Date.now()
+                    ? ` Latest: ${active.phaseState.sabotage.active.byName} → ${active.phaseState.sabotage.active.type}${
+                        active.phaseState.sabotage.active.againstPlayerName
+                          ? ` on ${active.phaseState.sabotage.active.againstPlayerName}`
+                          : ''
+                      }.`
+                    : ''}
+                </p>
+              ) : null}
               {active.phaseState.relay ? (
                 <p className="text-sm">
                   Relay round {active.phaseState.relay.round || 1}.
@@ -724,8 +736,9 @@ function actBriefing(act: 1 | 2 | 3, wager: boolean, minigame: string | null, mo
       return {
         title: 'Act 2 · Plot Twist',
         device: 'Chromebooks — tap answer buttons',
-        answer: 'Two choices at a time; a miss slides in the next choice. No typing. No buzzer.',
-        teamwork: 'Everyone plays on their own Chromebook. Fill the team power meter, then cast Blizzard / Scramble / Heist on the other team.',
+        answer: 'Four answers on screen; only one is correct. No typing. No buzzer.',
+        teamwork:
+          'Each Chromebook fills its own power bar (3 corrects). Blizzard/Scramble hit one chosen opponent; Heist steals 15% of the other team’s score.',
         host: 'Spin → Start. Chromebooks grade themselves. Continue to Act 3 when ready.',
       }
     }

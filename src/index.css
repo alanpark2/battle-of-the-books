@@ -284,12 +284,13 @@ select {
 }
 
 .scramble [data-slot='button'] {
-  animation: scramble-button 0.18s linear infinite;
-  box-shadow: 0 0 0 2px rgb(255 215 106 / 55%);
+  /* Soft bob only — hard shakes made absolute-positioned answers stack. */
+  animation: scramble-button 1.05s ease-in-out infinite;
+  box-shadow: 0 0 0 2px rgb(255 215 106 / 55%), 0 12px 28px rgb(0 0 0 / 35%);
 }
 
 .scramble .relative {
-  min-height: 18rem;
+  min-height: 24rem;
 }
 
 @keyframes scramble-shake {
@@ -327,12 +328,39 @@ select {
   66% { transform: translate(5px, -2px); }
 }
 
+/* Soft bob only — position comes from absolute top/left so answers do not stack. */
+.scramble-answer {
+  animation: scramble-button 1.1s ease-in-out infinite;
+  box-shadow: 0 10px 24px rgb(0 0 0 / 35%);
+}
+
+.heist-coin {
+  animation: heist-fly 1.35s ease-out forwards;
+  opacity: 0;
+}
+
+@keyframes heist-fly {
+  0% {
+    opacity: 0;
+    transform: translate(-40px, 18px) scale(0.7);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(120px, -70px) scale(1.15);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .scramble,
   .scramble::before,
   .scramble-banner,
   .scramble-glitch,
-  .scramble [data-slot='button'] {
+  .scramble [data-slot='button'],
+  .scramble-answer,
+  .heist-coin {
     animation: none;
   }
 }

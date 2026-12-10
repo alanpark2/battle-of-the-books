@@ -3,14 +3,23 @@ import { applyMatchResult, standingsFromTeams } from '../lib/bracket.ts'
 import { adoptBookLabels } from '../lib/bookTitleSync.ts'
 import { pickBossVillain } from '../lib/bosses.ts'
 import { BOOK_TITLES } from '../lib/books.ts'
-import { ACT2_MS, POINTS, SABOTAGE_MS, SCRAMBLE_MS, SHOT_CLOCK_MS, WAGER_ANSWER_MS } from '../lib/constants.ts'
+import {
+  ACT2_MS,
+  HEIST_FLASH_MS,
+  POINTS,
+  SABOTAGE_CHARGE_READY,
+  SABOTAGE_MS,
+  SCRAMBLE_MS,
+  SHOT_CLOCK_MS,
+  WAGER_ANSWER_MS,
+} from '../lib/constants.ts'
 import { pickSpread, rapidQuestions, relayAssignments, toPool } from '../lib/pick.ts'
 import { loadSecrets, saveSecrets, type HostSecrets, type PendingHostQuestion } from '../lib/secrets.ts'
 import { emptyPhase } from '../lib/phase.ts'
 import { applySideResult, bumpExclusiveStreak, clearStreaks } from '../lib/streak.ts'
 import { store } from '../lib/store.ts'
 import { majorityPercent, upsertSubmission } from '../lib/wagerVote.ts'
-import type { AnswerDoc, Book, Match, Minigame, Question, SabotageType, Team } from '../types.ts'
+import type { ActiveSabotage, AnswerDoc, Book, Match, Minigame, Question, SabotageType, Team } from '../types.ts'
 
 export type HostQuestionPreview = {
   text: string
@@ -416,8 +425,18 @@ export function useMatchDirector(
           ].slice(0, 6)
         }
         if (answer.kind === 'sabotage' && next.phaseState.sabotage) {
-          if (onA) next.phaseState.sabotage.meterA = Math.min(100, next.phaseState.sabotage.meterA + gain)
-          else next.phaseState.sabotage.meterB = Math.min(100, next.phaseState.sabotage.meterB + gain)
+          const sabotage = next.phaseState.sabotage
+          const meters = { ...(sabotage.playerMeters ?? {}) }
+          meters[answer.playerId] = Math.min(SABOTAGE_CHARGE_READY, (meters[answer.playerId] ?? 0) + 1)
+          sabotage.playerMeters = meters
+          // Keep legacy team meters as a rough “ready players” signal for the host strip.
+          const teamPlayers = Object.entries(next.connectedPlayers).filter(([, player]) => player.teamId === answer.teamId)
+          const charged = teamPlayers.filter(([id]) => (meters[id] ?? 0) >= SABOTAGE_CHARGE_READY).length
+          const teamFill = teamPlayers.length
+            ? Math.min(100, Math.round((charged / teamPlayers.length) * 100))
+            : Math.min(100, Math.round(((meters[answer.playerId] ?? 0) / SABOTAGE_CHARGE_READY) * 100))
+          if (onA) sabotage.meterA = teamFill
+          else sabotage.meterB = teamFill
         }
       }, false)
       return
@@ -425,37 +444,59 @@ export function useMatchDirector(
 
     if (answer.kind === 'power' && phase.act === 2 && phase.sabotage) {
       const onA = answer.teamId === current.teamAId
-      const meter = onA ? phase.sabotage.meterA : phase.sabotage.meterB
-      if (meter < 100) return
-      if (phase.sabotage.active && phase.sabotage.active.endsAt > Date.now()) return
+      const charge = phase.sabotage.playerMeters?.[answer.playerId] ?? 0
+      if (charge < SABOTAGE_CHARGE_READY) return
       const type = answer.choice as SabotageType
       if (!['blizzard', 'scramble', 'heist'].includes(type)) return
+      const againstTeamId = onA ? current.teamBId : current.teamAId
+      if (!againstTeamId) return
+      if (type !== 'heist') {
+        const targetId = answer.targetPlayerId
+        if (!targetId) return
+        const target = current.connectedPlayers[targetId]
+        if (!target || target.teamId !== againstTeamId) return
+      }
       secrets.graded = [...secrets.graded, pair]
       remember(secrets)
       edit((next) => {
         const sabotage = next.phaseState.sabotage
         if (!sabotage) return
-        if (onA) sabotage.meterA = 0
-        else sabotage.meterB = 0
+        const meters = { ...(sabotage.playerMeters ?? {}) }
+        meters[answer.playerId] = 0
+        sabotage.playerMeters = meters
+        const teamPlayers = Object.entries(next.connectedPlayers).filter(([, player]) => player.teamId === answer.teamId)
+        const charged = teamPlayers.filter(([id]) => (meters[id] ?? 0) >= SABOTAGE_CHARGE_READY).length
+        const teamFill = teamPlayers.length ? Math.min(100, Math.round((charged / teamPlayers.length) * 100)) : 0
+        if (onA) sabotage.meterA = teamFill
+        else sabotage.meterB = teamFill
+
         const against = onA ? next.teamBId : next.teamAId
         if (!against) return
-        sabotage.active = {
-          againstTeamId: against,
-          type,
-          endsAt: Date.now() + (type === 'scramble' ? SCRAMBLE_MS : SABOTAGE_MS),
-          byName: answer.playerName,
-        }
+        let heistAmount: number | null = null
         if (type === 'heist') {
           if (onA) {
-            const steal = Math.round(next.scoreB * 0.15)
-            next.scoreB = Math.max(0, next.scoreB - steal)
-            next.scoreA += steal
+            heistAmount = Math.round(next.scoreB * 0.15)
+            next.scoreB = Math.max(0, next.scoreB - heistAmount)
+            next.scoreA += heistAmount
           } else {
-            const steal = Math.round(next.scoreA * 0.15)
-            next.scoreA = Math.max(0, next.scoreA - steal)
-            next.scoreB += steal
+            heistAmount = Math.round(next.scoreA * 0.15)
+            next.scoreA = Math.max(0, next.scoreA - heistAmount)
+            next.scoreB += heistAmount
           }
         }
+        const effect: ActiveSabotage = {
+          againstTeamId: against,
+          againstPlayerId: type === 'heist' ? null : (answer.targetPlayerId ?? null),
+          againstPlayerName: type === 'heist' ? null : (answer.targetPlayerName ?? null),
+          type,
+          endsAt: Date.now() + (type === 'heist' ? HEIST_FLASH_MS : type === 'scramble' ? SCRAMBLE_MS : SABOTAGE_MS),
+          byName: answer.playerName,
+          byPlayerId: answer.playerId,
+          heistAmount,
+        }
+        const now = Date.now()
+        sabotage.effects = [...(sabotage.effects ?? []).filter((item) => item.endsAt > now), effect]
+        sabotage.active = effect
       })
     }
 
@@ -691,7 +732,14 @@ export function useMatchDirector(
             lastHits: [],
           }
         } else {
-          next.phaseState.sabotage = { pool: built.pool, meterA: 0, meterB: 0, active: null }
+          next.phaseState.sabotage = {
+            pool: built.pool,
+            meterA: 0,
+            meterB: 0,
+            playerMeters: {},
+            effects: [],
+            active: null,
+          }
         }
       })
     },
