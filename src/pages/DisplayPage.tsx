@@ -11,6 +11,7 @@ import { MINIGAME_LABEL } from '../lib/constants.ts'
 import { useCountdown, useDoc, useQuery } from '../lib/hooks.ts'
 import { isMuted, playFanfare, playReveal, playTick, playWheel, resumeAudio, setMuted } from '../lib/sounds.ts'
 import { streakOf } from '../lib/streak.ts'
+import { rankSubmissionsByArrival } from '../lib/wagerVote.ts'
 import type { ActiveSabotage, Book, DemoBook, HistoryTopic, Match, SessionDoc, Team } from '../types.ts'
 
 export function DisplayPage() {
@@ -223,7 +224,7 @@ function MatchStage({
                 {b}: {phase.wager.percentB === null ? 'voting…' : `${phase.wager.percentB}%`}
               </p>
             ) : null}
-            {phase.wager.questionRevealed && !phase.wager.resolved ? (
+            {phase.wager.questionRevealed && !phase.wager.answersRevealed && !phase.wager.resolved ? (
               <p className="mt-4 text-xl">
                 {a}: {(phase.wager.submissionsA?.length ?? 0) || 'no'} answer{(phase.wager.submissionsA?.length ?? 0) === 1 ? '' : 's'}
                 {' · '}
@@ -237,12 +238,17 @@ function MatchStage({
                 {phase.wager.question.text}
               </motion.p>
             ) : null}
-            {phase.wager.resolved ? (
-              <div className="mt-6 space-y-2 text-2xl">
-                <p>{a}: “{(phase.wager.answerTextA ?? '').trim() || 'No answer'}” — {phase.wager.correctA ? 'correct' : 'incorrect'}</p>
-                <p>{b}: “{(phase.wager.answerTextB ?? '').trim() || 'No answer'}” — {phase.wager.correctB ? 'correct' : 'incorrect'}</p>
-                <p className="text-gold-2">{phase.answerReveal}</p>
-              </div>
+            {phase.wager.answersRevealed || phase.wager.resolved ? (
+              <WagerAnswerReveal
+                teamA={a}
+                teamB={b}
+                submissionsA={phase.wager.submissionsA ?? []}
+                submissionsB={phase.wager.submissionsB ?? []}
+                resolved={phase.wager.resolved}
+                correctA={phase.wager.correctA}
+                correctB={phase.wager.correctB}
+                officialAnswer={phase.wager.resolved ? phase.answerReveal : null}
+              />
             ) : null}
           </div>
         ) : null}
@@ -251,10 +257,78 @@ function MatchStage({
   )
 }
 
+function WagerAnswerReveal({
+  teamA,
+  teamB,
+  submissionsA,
+  submissionsB,
+  resolved,
+  correctA,
+  correctB,
+  officialAnswer,
+}: {
+  teamA: string
+  teamB: string
+  submissionsA: Array<{ playerId: string; playerName: string; text: string; at: number }>
+  submissionsB: Array<{ playerId: string; playerName: string; text: string; at: number }>
+  resolved: boolean
+  correctA: boolean | null
+  correctB: boolean | null
+  officialAnswer: string | null
+}) {
+  const ranked = rankSubmissionsByArrival(submissionsA, submissionsB, teamA, teamB)
+  const teamMark = (side: 'A' | 'B') => {
+    const judged = side === 'A' ? correctA : correctB
+    if (!resolved || judged === null) return null
+    return judged ? 'correct' : 'incorrect'
+  }
+  return (
+    <div className="mx-auto mt-8 w-full max-w-3xl text-left">
+      <p className="text-center text-sm uppercase tracking-[0.2em] text-gold">Answers · earliest first</p>
+      {ranked.length === 0 ? (
+        <p className="mt-4 text-center text-2xl text-paper/70">No answers received</p>
+      ) : (
+        <ol className="mt-4 space-y-3">
+          {ranked.map((entry, index) => {
+            const mark = teamMark(entry.side)
+            return (
+              <motion.li
+                key={`${entry.side}-${entry.playerId}`}
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.08, duration: 0.28 }}
+                className="rounded-2xl border border-white/15 bg-black/25 px-4 py-3"
+              >
+                <p className="text-xs uppercase tracking-[0.14em] text-gold/80">
+                  #{entry.rank} · {entry.team} · {entry.playerName}
+                  {mark ? ` · ${mark}` : ''}
+                </p>
+                <p className="mt-1 font-display text-3xl leading-snug">“{entry.text.trim() || '…'}”</p>
+              </motion.li>
+            )
+          })}
+        </ol>
+      )}
+      {resolved ? (
+        <div className="mt-6 space-y-2 text-center text-2xl">
+          <p>
+            {teamA}: {correctA ? 'correct' : 'incorrect'}
+            {' · '}
+            {teamB}: {correctB ? 'correct' : 'incorrect'}
+          </p>
+          {officialAnswer ? <p className="text-gold-2">{officialAnswer}</p> : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 function clockOf(match: Match | null) {
   if (!match || match.status !== 'active') return null
   const phase = match.phaseState
-  if (phase.wager?.questionRevealed && !phase.wager.resolved && phase.wager.answerEndsAt) return phase.wager.answerEndsAt
+  if (phase.wager?.questionRevealed && !phase.wager.resolved && !phase.wager.answersRevealed && phase.wager.answerEndsAt) {
+    return phase.wager.answerEndsAt
+  }
   if (phase.wager) return null
   if (phase.timerEndsAt) return phase.timerEndsAt
   if (phase.minigameStarted) return phase.minigameEndsAt

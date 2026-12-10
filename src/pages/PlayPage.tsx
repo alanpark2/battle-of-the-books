@@ -355,11 +355,11 @@ function FinalWager({
   const seconds = remaining === null ? null : Math.ceil(remaining / 1000)
 
   useEffect(() => {
-    if (!wager?.questionRevealed || wager.resolved) return
+    if (!wager?.questionRevealed || wager.resolved || wager.answersRevealed) return
     if (remaining === null || remaining > 0) return
     if (!draftRef.current.trim()) return
     void sendRef.current({ kind: 'wager', key: 'wager-text', choice: draftRef.current, choiceIndex: null, wagerPercent: null })
-  }, [remaining, wager?.questionRevealed, wager?.resolved])
+  }, [remaining, wager?.questionRevealed, wager?.resolved, wager?.answersRevealed])
 
   if (!wager) return null
   const voteCount = Object.keys(votes).length
@@ -407,7 +407,7 @@ function FinalWager({
             id="team-answer"
             value={draft}
             maxLength={180}
-            readOnly={wager.resolved}
+            readOnly={wager.resolved || wager.answersRevealed || (mine ? wager.answerLockedA : wager.answerLockedB)}
             className="min-h-24 bg-white text-lg text-ink"
             placeholder="Type your answer"
             onChange={(event) => {
@@ -418,6 +418,8 @@ function FinalWager({
           <p className="text-sm text-paper/70">Submit your own answer. The host sees every submission in order and can credit the first good one.</p>
           {wager.resolved ? (
             <p>Judged. Eyes on the big screen for the score.</p>
+          ) : wager.answersRevealed || (mine ? wager.answerLockedA : wager.answerLockedB) ? (
+            <p>Answers are locked. Eyes on the big screen.</p>
           ) : (
             <Button
               className="h-12 bg-gold text-ink"

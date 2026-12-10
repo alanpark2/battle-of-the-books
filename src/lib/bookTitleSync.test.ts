@@ -24,6 +24,7 @@ describe('book title sync', () => {
       bookTitle: 'Holes',
       question: { id: 'wager', text: 'Name the camp.', bookTitle: 'Holes', difficulty: 'difficult', showBook: true },
       questionRevealed: true,
+      answersRevealed: false,
       lockedA: true,
       lockedB: true,
       resolved: false,

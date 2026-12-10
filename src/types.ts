@@ -189,6 +189,8 @@ export interface PhaseState {
     bookTitle: string
     question: PublicQuestion | null
     questionRevealed: boolean
+    /** True once the host publishes every submission to the projector in arrival order. */
+    answersRevealed: boolean
     /** True once the plot question is revealed and team percents are frozen. */
     lockedA: boolean
     lockedB: boolean
