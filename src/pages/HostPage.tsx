@@ -379,7 +379,9 @@ function Console() {
           {active.phaseState.act === 2 ? (
             <div className="space-y-3">
               <div className="flex flex-wrap gap-2">
-                <Button className="h-12" onClick={director.spinWheel} disabled={active.phaseState.minigameStarted}>Spin the wheel</Button>
+                <Button className="h-12" onClick={() => director.spinWheel()} disabled={active.phaseState.minigameStarted}>
+                  Spin the wheel
+                </Button>
                 <Button className="h-12" onClick={director.startMinigame} disabled={!active.phaseState.wheelResult || active.phaseState.minigameStarted}>
                   Start {active.phaseState.wheelResult ? minigameLabel(active.phaseState.wheelResult, topicMode) : 'minigame'}
                 </Button>
@@ -389,6 +391,28 @@ function Console() {
                   </Button>
                 ) : null}
                 <Button className="h-12" variant="outline" onClick={director.endMinigame}>Continue to Act 3</Button>
+              </div>
+              <div className="space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/50">
+                  Pick for testing · projector still spins to that result
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {([
+                    ['relay', topicMode ? 'Topic Relay' : 'Book Relay'],
+                    ['boss', 'Boss Rush'],
+                    ['sabotage', 'Plot Twist'],
+                  ] as const).map(([kind, label]) => (
+                    <Button
+                      key={kind}
+                      className="h-11"
+                      variant={active.phaseState.wheelResult === kind && !active.phaseState.minigameStarted ? 'default' : 'outline'}
+                      disabled={active.phaseState.minigameStarted}
+                      onClick={() => director.spinWheel(kind)}
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
               </div>
               {active.phaseState.boss ? (
                 <p className="text-sm">
@@ -749,7 +773,7 @@ function actBriefing(act: 1 | 2 | 3, wager: boolean, minigame: string | null, mo
         ? `Depends on the spin: ${noun} Relay taps titles; Boss / Plot Twist tap short answers. No buzzer.`
         : 'Depends on the spin: Book Relay taps titles; Boss / Plot Twist tap short answers. No buzzer.',
       teamwork: 'Relay is a team race. Boss and Plot Twist are every player on their own Chromebook for the team score.',
-      host: 'Spin the wheel, read the result to the room, then Start. Continue to Act 3 when the round is over.',
+      host: 'Spin randomly, or pick Relay / Boss / Plot Twist (wheel still spins on the projector). Then Start. Continue to Act 3 when the round is over.',
     }
   }
   if (wager) {

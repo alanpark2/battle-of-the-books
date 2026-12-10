@@ -678,8 +678,10 @@ export function useMatchDirector(
         next.phaseState.minigameStarted = false
       })
     },
-    spinWheel() {
-      const result: Minigame = (['relay', 'boss', 'sabotage'] as const)[Math.floor(Math.random() * 3)]
+    /** Spin the projector wheel. Pass a minigame to force the landing (still animates). */
+    spinWheel(forced?: Minigame) {
+      const choices = ['relay', 'boss', 'sabotage'] as const
+      const result: Minigame = forced && choices.includes(forced) ? forced : choices[Math.floor(Math.random() * 3)]
       edit((next) => {
         next.phaseState.wheelSpinning = true
         next.phaseState.wheelResult = result
